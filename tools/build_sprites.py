@@ -57,9 +57,6 @@ def standing(dy=0, dx=0, eyes="open", eye_shift=0, arm_l=0, arm_r=0, lift=(0, 0,
     for aa in (arm_l, arm_r):
         pass
     rect(g, BY + 9 + dy + arm_l, BX - 3 + dx, 1, 3, "s"); rect(g, BY + 9 + dy + arm_r, BX + BW + dx, 1, 3, "s")
-    if eyes == "open":
-        rect(g, BY + 7 + dy, BX + 1 + dx, 1, 2, "P"); rect(g, BY + 7 + dy, BX + BW - 3 + dx, 1, 2, "P")   # bochechas
-        put(g, BY + 7 + dy, BX + 7 + dx, "M"); put(g, BY + 8 + dy, BX + 8 + dx, "M"); put(g, BY + 7 + dy, BX + 9 + dx, "M")  # sorriso
     if patch:  # detalhe mais escuro da ref1 (mao/lapis), canto inferior direito
         for i, (r, c) in enumerate([(8, 13), (9, 14), (10, 14), (11, 15), (12, 15), (9, 15)]):
             put(g, BY + r + dy, BX + c + dx, "D")
@@ -126,7 +123,6 @@ def typing(hand=0, blink=False):
         put(g, top, c, "h"); put(g, top + 11, c, "s")
     for r in range(1, 11):
         put(g, top + r, 21, "s")
-    rect(g, top + 6, 7, 1, 2, "P"); rect(g, top + 6, 17, 1, 2, "P")   # bochechas
     shadow(g, 4, 24)
     # notebook: tela inclinada (parte de tras) + base
     for i, r in enumerate(range(27, 33)):
