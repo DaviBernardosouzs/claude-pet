@@ -215,6 +215,44 @@ def lying(breath=0, eyes="closed", z=0):
             put(g, rr, cc, "L")
     return g
 
+# ---------- dormindo (ref): agachado, olhos em traco, gorro caido com pompom, Zs azuis
+ZSMALL = ["111", "001", "010", "100", "111"]
+ZBIG = ["11111", "00010", "00100", "01000", "11111"]
+
+def sleeping(dy=2, zs=1, zoff=0):
+    global ACC
+    old, ACC = ACC, "none"                                  # dorme sempre de gorro, qualquer que seja o acessorio escolhido
+    g = standing(dy=dy, eyes="none")
+    ACC = old
+    r0, c0 = BY + dy, BX
+    for rr in range(r0 + 7, r0 + 11):                       # tira os bracos e deixa so um tocoto de cada lado
+        for cc in list(range(c0 - 3, c0)) + list(range(c0 + BW, c0 + BW + 3)):
+            g.pop((rr, cc), None)
+    rect(g, r0 + 6, c0 - 1, 3, 1, "O"); rect(g, r0 + 6, c0 + BW, 3, 1, "O"); rect(g, r0 + 8, c0 - 1, 1, 1, "s"); rect(g, r0 + 8, c0 + BW, 1, 1, "s")
+    for c in (2, 12):                                       # olhos fechados: traco
+        rect(g, r0 + 4, c0 + c, 1, 3, "K")
+    P = lambda r, c, k: put(g, r0 + r, c0 + c, k)
+    R = lambda r, c, h, w, k: rect(g, r0 + r, c0 + c, h, w, k)
+    # gorro: cupula azul, faixa clara sobre a testa e o tecido caido pelo lado direito, com pompom
+    for r, (x0, x1) in zip(range(-5, 0), [(9, 17), (6, 16), (4, 15), (2, 14), (1, 13)]):
+        R(r, x0, 1, x1 - x0 + 1, "V")
+    for r, (x0, x1) in zip(range(-3, 5), [(15, 18), (15, 19), (14, 20), (14, 21), (16, 21), (17, 21), (18, 21), (18, 20)]):
+        R(r, x0, 1, x1 - x0 + 1, "V")
+    R(0, 0, 1, 14, "C"); R(1, 0, 1, 8, "C"); R(-1, 1, 1, 3, "C")          # barra clara
+    for r, c in ((-4, 12), (-3, 11), (-2, 10), (-1, 9), (-1, 10), (-1, 11), (-1, 12), (-1, 13)):
+        P(r, c, "v")                                                           # dobra e sombra do tecido
+    for r in range(-2, 4): P(r, 21 if r > -2 else 19, "v")
+    R(5, 18, 3, 3, "W"); R(8, 18, 1, 3, "C"); P(5, 18, "C"); P(6, 20, "C"); P(7, 20, "C")   # pompom
+    # Zs azuis subindo
+    seq = [(ZSMALL, 13, 2), (ZSMALL, 8, 0), (ZBIG, 2, 5)]
+    for i, (shape, rr, cc) in enumerate(seq[:zs]):
+        rr -= (zoff if i == zs - 1 else 0)
+        for r, row in enumerate(shape):
+            for c, ch in enumerate(row):
+                if ch == "1":
+                    put(g, rr + r, cc + c, "V")
+    return g
+
 # ---------- exporta
 HEART = ["01010", "11111", "01110", "00100"]
 
@@ -361,7 +399,7 @@ def build(out):
     save("thinking", [(450, think(1)), (450, think(2)), (450, think(3)), (450, think(0))])
     save("typing", [(160, typing(0)), (160, typing(1)), (160, typing(0)), (160, typing(1)), (160, typing(0)), (130, typing(1, True))])
     save("reading", [(1600, lying(0, "closed")), (1600, lying(1, "closed"))])
-    save("asleep", [(1400, lying(0, "closed", 1)), (1400, lying(1, "closed", 2)), (1400, lying(0, "closed", 3)), (1400, lying(1, "closed", 1))])
+    save("asleep", [(1300, sleeping(2, 1)), (1300, sleeping(1, 2)), (1300, sleeping(2, 3)), (1300, sleeping(1, 3, 1)), (1300, sleeping(2, 2)), (1300, sleeping(1, 1))])
     save("inspecting", [(260, inspecting(0)), (260, inspecting(1)), (260, inspecting(2)), (260, inspecting(3))])
     save("parachute", [(220, parachute(0)), (220, parachute(0)), (220, parachute(1)), (220, parachute(1))])
 
