@@ -21,6 +21,8 @@ class Settings:
     model: str = ""              # alias ou nome completo do modelo; vazio = padrao do Claude Code
     chrome: bool = True          # liga o Claude in Chrome nos chats do pet
     perm_mode: str = ""           # "" | manual | acceptEdits | plan
+    workdir: str = ""            # pasta padrao dos chats; vazio = sua pasta pessoal
+    onboarded: bool = False      # ja passou pelo assistente de primeiros passos
     ask_box: bool = True         # caixa Sim/Nao no bichinho quando o Claude pede permissao
 
     @classmethod

@@ -2,6 +2,8 @@
 import json, os, pathlib, re, shutil, subprocess, time
 from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QTimer, Signal
 
+from .term import open_in_terminal
+
 ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b[()][A-Z0-9]|\x1b[=>]")
 
 CURSOR_NL = re.compile(r"\x1b\[\d*;?\d*[HfBEJ]")          # posicionar, descer, limpar tela: viram quebra de linha
@@ -111,6 +113,4 @@ class BgService(QObject):
         self._run(["rm", sid], lambda *_: self.poll())
 
     def attach_in_terminal(self, sid: str):
-        term = shutil.which("konsole")
-        if term:
-            subprocess.Popen([term, "-e", "claude", "attach", sid], start_new_session=True)
+        open_in_terminal(["claude", "attach", sid])

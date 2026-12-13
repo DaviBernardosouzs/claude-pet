@@ -971,7 +971,7 @@ class ChatWindow(QWidget):
         sb = self.view.verticalScrollBar()
         self._stick = v >= sb.maximum() - 24
 
-    LOGO_DIR = history.pathlib.Path(__file__).resolve().parent.parent / "assets" / "logo"
+    LOGO_DIR = history.pathlib.Path(__file__).resolve().parent / "assets" / "logo"
 
     def _register_logo(self):
         """Entrega o logo ao QTextDocument (o HTML usa spark-big e spark-small)."""

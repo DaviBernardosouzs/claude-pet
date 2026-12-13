@@ -1,0 +1,51 @@
+import json
+from claude_pet import account, install, system
+
+def test_parse_logged_in():
+    a = account.parse_status(json.dumps({"loggedIn": True, "authMethod": "claude.ai", "subscriptionType": "pro", "email": "ana.souza@exemplo.com", "orgName": "Ana"}))
+    assert a.logged_in and a.method_label == "assinatura Claude" and a.plan_label == "Pro" and a.email.endswith("@exemplo.com")
+
+def test_parse_not_logged_in_and_garbage():
+    assert not account.parse_status(json.dumps({"loggedIn": False})).logged_in
+    assert account.parse_status("nao e json").error
+    assert account.parse_status("").logged_in is False
+
+def test_api_method_label():
+    assert account.parse_status(json.dumps({"loggedIn": True, "authMethod": "console"})).method_label == "API (Console)"
+
+def test_mask_email_hides_most_of_it():
+    assert account.mask_email("ana.souza@exemplo.com") == "an…@exemplo.com"
+    assert "souza" not in account.mask_email("ana.souza@exemplo.com") and account.mask_email("sem-arroba") == "sem-arroba"
+
+def test_status_without_claude_installed(monkeypatch):
+    monkeypatch.setattr(account.shutil, "which", lambda _: None)
+    a = account.status(); assert not a.installed and not a.logged_in
+
+def _isolate(monkeypatch, tmp_path):
+    monkeypatch.setattr(install, "SETTINGS", tmp_path / ".claude" / "settings.json"); (tmp_path / ".claude").mkdir()
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg")); monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+
+def test_install_all_and_uninstall_all_roundtrip(tmp_path, monkeypatch, capsys):
+    _isolate(monkeypatch, tmp_path)
+    (tmp_path / ".claude" / "settings.json").write_text(json.dumps({"theme": "dark", "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "echo meu-hook"}]}]}}))
+    install.install_all()
+    d = json.loads((tmp_path / ".claude" / "settings.json").read_text())
+    assert install.hooks_installed() and d["theme"] == "dark"                                    # nao perde o que ja tinha
+    assert any("meu-hook" in h["command"] for e in d["hooks"]["Stop"] for h in e["hooks"])         # nem o hook de outra pessoa
+    assert (tmp_path / ".claude" / "settings.json.bak-claude-pet").exists()                      # backup
+    assert system.autostart_enabled() and system.menu_file().exists() and system.icon_file().exists()
+    assert "claude_pet/hook.py" in json.dumps(d) and d["hooks"]["PermissionRequest"][0]["hooks"][0]["timeout"] == 70
+    install.uninstall_all()
+    d2 = json.loads((tmp_path / ".claude" / "settings.json").read_text())
+    assert not install.hooks_installed() and any("meu-hook" in h["command"] for e in d2["hooks"]["Stop"] for h in e["hooks"])
+    assert not system.autostart_enabled() and not system.menu_file().exists()
+
+def test_install_is_idempotent(tmp_path, monkeypatch):
+    _isolate(monkeypatch, tmp_path)
+    install.install(); install.install()
+    d = json.loads((tmp_path / ".claude" / "settings.json").read_text())
+    assert all(sum("claude_pet/hook.py" in h["command"] for e in v for h in e["hooks"]) == 1 for v in d["hooks"].values())
+
+def test_hook_command_uses_pets_own_python():
+    import sys
+    assert install._cmd().startswith(sys.executable)

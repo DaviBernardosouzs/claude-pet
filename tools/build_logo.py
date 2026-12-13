@@ -46,7 +46,7 @@ def svg() -> str:
 
 if __name__ == "__main__":
     QGuiApplication([])
-    out = ROOT / "assets" / "logo"; out.mkdir(parents=True, exist_ok=True)
+    out = ROOT / "claude_pet" / "assets" / "logo"; out.mkdir(parents=True, exist_ok=True)
     for n in (1024, 256, 96, 48, 28):
         render(n).save(str(out / f"claude-spark-{n}.png"))
     (out / "claude-spark.svg").write_text(svg())

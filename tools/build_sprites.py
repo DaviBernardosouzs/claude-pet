@@ -326,7 +326,7 @@ def save(name, seq):
 
 def main():
     global ACC
-    root = ROOT / "assets" / "anim"
+    root = ROOT / "claude_pet" / "assets" / "anim"
     for f in root.rglob("*.json"):
         f.unlink()
     for acc in ("none", "wizard", "nightcap", "coffee"):

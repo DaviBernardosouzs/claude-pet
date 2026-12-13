@@ -1,20 +1,62 @@
 import os, sys
 
-def main():
-    if len(sys.argv) > 1 and sys.argv[1] in ("install-hooks", "uninstall-hooks", "status"):
-        from .install import run
-        return run(sys.argv[1])
+COMMANDS = ("install-hooks", "uninstall-hooks", "status", "install", "uninstall", "doctor")
+HELP = """claude-pet: mascote que acompanha o seu Claude Code
+
+uso: claude-pet [comando]
+
+  (sem comando)   abre o pet (na primeira vez, abre o assistente de primeiros passos)
+  setup           abre só o assistente de conta e configuração
+  install         conecta ao Claude Code (hooks), inicia com o computador e cria a entrada no menu
+  uninstall       desfaz o `install`
+  doctor          diagnostica o que falta (Claude Code, conta, hooks, terminal)
+  install-hooks | uninstall-hooks | status    só os hooks do Claude Code
+  --version
+"""
+
+def version() -> str:
+    try:
+        from importlib.metadata import version as v
+        return v("claude-pet")
+    except Exception:
+        return "dev"
+
+def _qt():
     # Wayland nao deixa o app posicionar a propria janela; XWayland deixa.
     if os.environ.get("XDG_SESSION_TYPE") == "wayland":
         os.environ.setdefault("QT_QPA_PLATFORM", "xcb")
     from PySide6.QtWidgets import QApplication
-    from .pet import Pet
     app = QApplication(sys.argv)
-    app.setApplicationName("claude-pet")
+    app.setApplicationName("claude-pet")       # classe X11: o KWin Better Blur exclui por ela
     from .ui import TOOLTIP_QSS
-    app.setStyleSheet(TOOLTIP_QSS)  # classe X11: o KWin Better Blur exclui por ela
+    app.setStyleSheet(TOOLTIP_QSS)
     app.setQuitOnLastWindowClosed(False)
-    pet = Pet(cwd=os.environ.get("CLAUDE_PET_CWD") or os.path.expanduser("~"))   # como o claude normal: parte da sua pasta pessoal
+    return app
+
+def main():
+    arg = sys.argv[1] if len(sys.argv) > 1 else ""
+    if arg in ("-h", "--help", "help"):
+        print(HELP); return
+    if arg in ("-V", "--version", "version"):
+        print("claude-pet", version()); return
+    if arg in COMMANDS:
+        from .install import run
+        return run(arg)
+    if arg not in ("", "setup"):
+        print(f"comando desconhecido: {arg}\n\n{HELP}"); sys.exit(2)
+
+    from .settings import Settings
+    app = _qt()
+    st = Settings.load()
+    if arg == "setup":
+        from .setupui import SetupDialog
+        SetupDialog(st).exec(); return
+    if not st.onboarded:                      # primeira vez: assistente antes do pet
+        from .setupui import SetupDialog
+        SetupDialog(st).exec()
+        st = Settings.load()
+    from .pet import Pet
+    pet = Pet(cwd=os.environ.get("CLAUDE_PET_CWD") or st.workdir or os.path.expanduser("~"))   # como o claude normal: parte da pasta pessoal
     pet.show()
     app.aboutToQuit.connect(pet.runner.stop); app.aboutToQuit.connect(pet.tasks.shutdown)      # nao deixa um claude orfao rodando
     sys.exit(app.exec())

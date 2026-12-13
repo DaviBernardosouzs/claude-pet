@@ -1,6 +1,8 @@
 """Instala/remove os hooks do claude-pet em ~/.claude/settings.json (com backup)."""
 import json, pathlib, shutil, sys
 
+from . import account, system
+
 SETTINGS = pathlib.Path.home() / ".claude" / "settings.json"
 HOOK = pathlib.Path(__file__).resolve().parent / "hook.py"
 EVENTS = ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "PreCompact",
@@ -10,7 +12,8 @@ MATCHERS = {"PostToolUse": "Bash"}      # PostToolUse so para Bash (testes); evi
 MARK = "claude_pet/hook.py"
 
 def _cmd() -> str:
-    return f"python3 {HOOK}"
+    """Usa o proprio Python do pet (o hook so usa a biblioteca padrao): funciona em venv, pipx e uv tool."""
+    return f"{sys.executable} {HOOK}"
 
 def _load():
     return json.loads(SETTINGS.read_text()) if SETTINGS.exists() else {}
@@ -55,5 +58,38 @@ def status():
     on = [ev for ev in EVENTS if any(_ours(e) for e in hooks.get(ev, []))]
     print("instalados:", ", ".join(on) if on else "nenhum")
 
+def hooks_installed() -> bool:
+    hooks = _load().get("hooks", {})
+    return all(any(_ours(e) for e in hooks.get(ev, [])) for ev in EVENTS)
+
+def install_all():
+    """Tudo de uma vez: hooks no Claude Code, iniciar com o computador e entrada no menu de aplicativos."""
+    install()
+    system.set_autostart(True); system.install_menu_entry()
+    print("iniciar com o computador: ligado")
+    print("entrada no menu de aplicativos: criada")
+
+def uninstall_all():
+    uninstall(); system.set_autostart(False); system.remove_menu_entry()
+    print("autostart e entrada no menu removidos")
+
+def doctor():
+    """Diagnostico para quem esta instalando: o que falta para o pet funcionar."""
+    import os
+    acc = account.status()
+    ok = lambda b: "✓" if b else "✗"
+    print(f"{ok(acc.installed)} Claude Code instalado" + (f" (v{acc.version})" if acc.version else ""))
+    if not acc.installed:
+        print("    instale com:", account.INSTALL_HELP[0][1])
+    print(f"{ok(acc.logged_in)} Conta conectada" + (f": {account.mask_email(acc.email)} · {acc.method_label}" + (f" · plano {acc.plan_label}" if acc.plan else "") if acc.logged_in else ""))
+    if acc.installed and not acc.logged_in:
+        print("    entre com: claude auth login   (ou use o assistente: claude-pet setup)")
+    print(f"{ok(hooks_installed())} Hooks do Claude Code (o pet reage ao que o Claude faz)" + ("" if hooks_installed() else "    -> claude-pet install"))
+    print(f"{ok(system.autostart_enabled())} Inicia com o computador" + ("" if system.autostart_enabled() else "    -> claude-pet install"))
+    sess = os.environ.get("XDG_SESSION_TYPE", "?")
+    print(f"  sessão gráfica: {sess}" + (" (o pet roda via XWayland)" if sess == "wayland" else ""))
+    from .term import find_terminal
+    print(f"{ok(bool(find_terminal()))} Terminal encontrado para «abrir no terminal»" + (f": {find_terminal()[0]}" if find_terminal() else ""))
+
 def run(arg: str):
-    {"install-hooks": install, "uninstall-hooks": uninstall, "status": status}[arg]()
+    {"install-hooks": install, "uninstall-hooks": uninstall, "status": status, "install": install_all, "uninstall": uninstall_all, "doctor": doctor}[arg]()

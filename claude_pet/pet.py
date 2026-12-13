@@ -10,6 +10,7 @@ from .askbox import AskBox
 from .bubble import Bubble
 from .chat import ChatWindow, ClaudeRunner
 from .quick import from_mime
+from .term import open_in_terminal
 from .settings import Settings
 from .ui import mark, menu
 
@@ -92,6 +93,7 @@ class Pet(QWidget):
         m.addAction("Nova tarefa em segundo plano…").triggered.connect(self.new_task)
         m.addAction("Perguntar sobre o que copiei").triggered.connect(self.ask_clipboard)
         m.addAction("Abrir chat").triggered.connect(self.toggle_chat)
+        m.addAction("Conta e configuração…").triggered.connect(self.open_setup)
         m.addSeparator()
         m.addAction("Sair").triggered.connect(QApplication.quit)
         self.tray.setContextMenu(m)
@@ -457,6 +459,7 @@ class Pet(QWidget):
         m.addAction("Perguntar sobre o que copiei").triggered.connect(self.ask_clipboard)
         m.addAction("Abrir chat").triggered.connect(self.toggle_chat)
         m.addAction("Abrir no terminal").triggered.connect(self.open_terminal)
+        m.addAction("Conta e configuração…").triggered.connect(self.open_setup)
         m.addAction("Esconder bichinho (volta pela bandeja)").triggered.connect(self.toggle_visible)
         m.addSeparator()
         m.addAction("Sair").triggered.connect(QApplication.quit)
@@ -488,10 +491,11 @@ class Pet(QWidget):
         self.last_activity.restart()
         self._pick_next() if on else self.set_mode("idle", "idle", 1000)
 
+    def open_setup(self):
+        from .setupui import SetupDialog
+        SetupDialog(self.settings).exec()
+
     def open_terminal(self):
-        cmd = ["claude"]
-        if self.runner.session_id:
-            cmd += ["--resume", self.runner.session_id]
-        term = shutil.which("konsole")
-        if term:
-            subprocess.Popen([term, "--workdir", self.runner.cwd, "-e", *cmd], start_new_session=True)
+        cmd = ["claude"] + (["--resume", self.runner.session_id] if self.runner.session_id else [])
+        if not open_in_terminal(cmd, self.runner.cwd):
+            self.bubble.say("Não achei um terminal instalado", 3500)

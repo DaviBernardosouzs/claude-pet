@@ -3,7 +3,7 @@ import json, pathlib
 from PySide6.QtCore import QRect, QRectF, Qt
 from PySide6.QtGui import QColor, QPainter, QRegion
 
-BASE = pathlib.Path(__file__).resolve().parent.parent / "assets" / "anim"
+BASE = pathlib.Path(__file__).resolve().parent / "assets" / "anim"
 ACCESSORIES = {"none": "Nenhum", "wizard": "Chapéu de mago", "nightcap": "Gorro de dormir", "coffee": "Café"}
 
 # cores do corpo no sprite original -> por tema (brilho, base, sombra, sombra forte, claro)

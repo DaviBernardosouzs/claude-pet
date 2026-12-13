@@ -1,6 +1,34 @@
 # claude-pet
 
-Mascote do Claude Code que anda pela base da tela, te segue e abre um mini chat do Claude ao clicar.
+Mascote do Claude Code que anda pela base da tela, te segue, mostra o que o seu Claude está fazendo e abre um chat, agentes agendados e mais.
+Projeto **não oficial**, sem vínculo com a Anthropic.
+
+## Instalar (para qualquer pessoa)
+Precisa de: Linux com sessão gráfica (X11, ou Wayland com XWayland), Python 3.11+ e o **Claude Code** instalado.
+O pet usa **a conta de quem estiver logada no Claude Code**: não guarda senha, token nem chave, e nada sai da máquina por conta dele.
+
+```bash
+uv tool install git+https://github.com/<dono>/claude-pet     # ou: pipx install git+https://github.com/<dono>/claude-pet
+claude-pet                  # abre; na primeira vez mostra o assistente de primeiros passos
+```
+O assistente confere o Claude Code, **conecta a sua conta** (abre o `claude auth login` num terminal e no navegador: assinatura Claude, API
+do Console ou SSO), liga os hooks, o início com o computador e escolhe a pasta padrão. Depois, botão direito no bichinho > *Conta e configuração…*.
+
+| Comando | O que faz |
+|---|---|
+| `claude-pet` | abre o pet |
+| `claude-pet setup` | só o assistente de conta e configuração |
+| `claude-pet install` / `uninstall` | hooks do Claude Code + início automático + entrada no menu (e o inverso) |
+| `claude-pet doctor` | diagnostica o que falta: Claude Code, conta, hooks, terminal |
+| `claude-pet --version` | versão |
+
+Sem Claude Code? Instale com `curl -fsSL https://claude.ai/install.sh | bash` ou `npm install -g @anthropic-ai/claude-code`
+(o assistente mostra e copia o comando; o pet nunca roda isso sozinho).
+
+**Privacidade:** tudo roda localmente. Os hooks só avisam o pet por um socket local (`$XDG_RUNTIME_DIR/claude-pet.sock`), com o nome da ferramenta
+e um trecho curto (arquivo ou comando), nunca o conteúdo. Não há telemetria. Cada pessoa usa o plano e o limite da própria conta.
+
+**Limites conhecidos:** testado só no KDE Plasma (Wayland, via XWayland). Outros ambientes gráficos e macOS/Windows não foram testados.
 
 ## Rodar
 ```bash
