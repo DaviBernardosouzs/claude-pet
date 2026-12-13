@@ -52,6 +52,7 @@ def test_hook_command_uses_pets_own_python():
 
 def test_auto_sync_connects_only_when_logged_in(tmp_path, monkeypatch):
     _isolate(monkeypatch, tmp_path)
+    (tmp_path / ".claude" / "settings.json").write_text(json.dumps({"theme": "dark"}))          # o caso real: a pessoa ja tem configuracao
     monkeypatch.setattr(account, "status", lambda: account.Account(installed=True, logged_in=False))
     assert install.auto_sync() == [] and not install.hooks_installed()            # sem conta: nao mexe em nada
     monkeypatch.setattr(account, "status", lambda: account.Account(installed=True, logged_in=True))
