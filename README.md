@@ -112,10 +112,10 @@ botões **Não** / **Sim**. O que o pet decide vale como se você tivesse respon
 - comandos perigosos (`rm -rf`, `sudo`, `curl | sh`, `git push --force`, `git reset --hard`, `drop table`…) e arquivos sensíveis
   (`~/.ssh`, `/etc`, `~/.claude/settings`…) **não têm o botão Sim**: só dá para decidir no terminal;
 - sem resposta em 55 s, ou no `✕`, a pergunta volta para o terminal normal; responder no terminal fecha a caixa;
-- dá para desligar em Personalizar (`Perguntar Sim ou Não no bichinho…`).
+- dá para desligar com `"ask_box": false` em `settings.json`.
 
 **Vida própria:** mouse parado em cima por um instante = carinho (olhos felizes e corações); entre 22h e 6h ele dorme depois
-de 30 s parado. Tudo isso liga e desliga na aba Personalizar.
+de 30 s parado. Tudo isso liga e desliga em `settings.json`.
 
 Sessões do Claude Code já abertas só enviam eventos depois de reiniciadas. O chat do próprio pet não dispara o pet
 (`CLAUDE_PET_CHILD`).
@@ -139,13 +139,10 @@ qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect better_blur_dx
 qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect better_blur_dx
 ```
 
-## Personalizar
-No chat, `☰` > aba **Personalizar** (prévia ao vivo; as escolhas ficam em `~/.config/claude-pet/settings.json`):
-- **Acessório:** nenhum, chapéu de mago (com varinha), gorro de dormir ou café (caneca com vapor).
-- **Cor:** laranja (Claude), rosa, azul, verde, roxo ou grafite.
-- **Tamanho:** 2× a 5×.
-- **Comportamento:** andar pela tela, seguir o cursor, reagir ao Claude Code, minimizar o chat ao clicar fora, sombra no chão e quanto tempo parado até dormir.
-- Se você soltar o bichinho no alto da tela, ele desce de **paraquedas**.
+## Ajustes (sem aba)
+A aba *Personalizar* saiu do painel. As escolhas continuam valendo e ficam em `~/.config/claude-pet/settings.json` (acessório, cor,
+tamanho, andar, seguir o cursor, reagir ao Claude Code, sombra, sono, notificações, caixa Sim/Não, modelo, Chrome e modo). Edite o arquivo
+e reinicie o pet. Modelo, Chrome e modo também mudam pelos botões acima da caixa de texto do chat, e «Me seguir» pelo menu do bichinho.
 
 ## Animações
 O mascote é desenhado em grade de pixels, sem contorno preto, em `tools/build_sprites.py`.
@@ -159,3 +156,7 @@ Estados: `idle`, `idle-breathe`, `idle-look-around`, `walking`, `greeting`, `wai
 - Janela de chat completo (hoje: mini chat + terminal).
 - Reagir aos hooks do Claude Code (ler arquivo, rodar teste etc.).
 - Iniciar junto com o KDE.
+
+## Componentes próprios
+Interruptores com bolinha deslizante, seletores em pílula com lista suspensa arredondada, menus escuros de cantos redondos (inclusive o
+do botão direito e o da bandeja), dicas e diálogos no mesmo visual: `claude_pet/ui.py`.

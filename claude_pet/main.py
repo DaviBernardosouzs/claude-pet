@@ -10,7 +10,9 @@ def main():
     from PySide6.QtWidgets import QApplication
     from .pet import Pet
     app = QApplication(sys.argv)
-    app.setApplicationName("claude-pet")  # classe X11: o KWin Better Blur exclui por ela
+    app.setApplicationName("claude-pet")
+    from .ui import TOOLTIP_QSS
+    app.setStyleSheet(TOOLTIP_QSS)  # classe X11: o KWin Better Blur exclui por ela
     app.setQuitOnLastWindowClosed(False)
     pet = Pet(cwd=os.environ.get("CLAUDE_PET_CWD") or os.path.expanduser("~"))   # como o claude normal: parte da sua pasta pessoal
     pet.show()

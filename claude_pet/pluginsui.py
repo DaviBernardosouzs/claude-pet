@@ -5,6 +5,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QHBoxLayout, QLabel, QLineE
                                QPushButton, QStackedWidget, QTextBrowser, QToolButton, QVBoxLayout, QWidget)
 
 from . import render
+from .ui import Select, Switch, mark, menu
 
 KNOWN = pathlib.Path.home() / ".claude" / "plugins" / "known_marketplaces.json"
 AV = ["#d97757", "#6a9bcc", "#8aa56b", "#b49fcc", "#c9a24d", "#d98aa0", "#5fb3a5"]
@@ -86,7 +87,7 @@ class PluginsPanel(QWidget):
         self.reload_b = QPushButton("↻"); self.reload_b.setObjectName("attx"); self.reload_b.setToolTip("Recarregar"); self.reload_b.setCursor(Qt.CursorShape.PointingHandCursor)
         sub.addWidget(self.reload_b)
         self.search = QLineEdit(); self.search.setObjectName("search"); self.search.setPlaceholderText("Buscar plugins…")
-        self.market = QComboBox(); self.market.hide()
+        self.market = Select(); self.market.hide()
         self.refresh_b = QPushButton("Atualizar"); self.refresh_b.setObjectName("ghost"); self.refresh_b.setCursor(Qt.CursorShape.PointingHandCursor); self.refresh_b.hide()
         self.refresh_b.setToolTip("Baixa de novo os catálogos dos marketplaces")
         srow = QHBoxLayout(); srow.setSpacing(6); srow.addWidget(self.search, 1); srow.addWidget(self.market); srow.addWidget(self.refresh_b)
@@ -194,8 +195,7 @@ class PluginsPanel(QWidget):
             synced = p.get("scope") == "synced"
             if synced:
                 tag = QLabel("sincronizado"); tag.setObjectName("cardSub"); tag.setToolTip("Vem da sua conta; gerencie pelo app do Claude"); lay.addWidget(tag)
-            sw = QCheckBox(); sw.setChecked(bool(p.get("enabled"))); sw.setToolTip("Ligado" if p.get("enabled") else "Desligado")
-            sw.setCursor(Qt.CursorShape.PointingHandCursor)
+            sw = Switch(); sw.setChecked(bool(p.get("enabled"))); sw.setToolTip("Ligado" if p.get("enabled") else "Desligado")
             if synced: sw.setEnabled(False)
             sw.toggled.connect(lambda v, pid=p["id"]: self.toggle(pid, v)); lay.addWidget(sw)
             more = QToolButton(); more.setText("⋯"); more.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -206,7 +206,7 @@ class PluginsPanel(QWidget):
             e = QListWidgetItem("Nenhum plugin encontrado."); e.setFlags(Qt.ItemFlag.NoItemFlags); self.list.addItem(e)
 
     def _menu(self, p, btn):
-        m = QMenu(self)
+        m = menu(self)
         m.addAction("Ver detalhes e custo em tokens").triggered.connect(lambda: self.show_details(p))
         if p.get("scope") != "synced":
             m.addAction("Atualizar").triggered.connect(lambda: self.update_plugin(p["id"]))

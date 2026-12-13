@@ -11,6 +11,7 @@ from .bubble import Bubble
 from .chat import ChatWindow, ClaudeRunner
 from .quick import from_mime
 from .settings import Settings
+from .ui import mark, menu
 
 SPEED = 90.0           # px/s andando
 FOLLOW_SPEED = 150.0
@@ -85,7 +86,7 @@ class Pet(QWidget):
         pp = QPainter(pm); a.paint(pp, 0, 1.0); pp.end()
         self.tray = QSystemTrayIcon(QIcon(pm.copy(0, 18, int(a.w), int(a.h) - 18)), self)
         self.tray.setToolTip("Claude Pet")
-        m = QMenu()
+        m = menu()
         m.addAction("Mostrar / esconder bichinho").triggered.connect(self.toggle_visible)
         m.addAction("Nova tarefa em segundo plano…").triggered.connect(self.new_task)
         m.addAction("Perguntar sobre o que copiei").triggered.connect(self.ask_clipboard)
@@ -443,10 +444,8 @@ class Pet(QWidget):
         return int(self.x + self.width() / 2)
 
     def contextMenuEvent(self, e):
-        m = QMenu(self)
-        a = QAction("Me seguir", m, checkable=True, checked=self.follow)
-        a.toggled.connect(self._set_follow)
-        m.addAction(a)
+        m = menu(self)
+        m.addAction(mark("Me seguir", self.follow)).triggered.connect(lambda: self._set_follow(not self.follow))
         m.addAction("Nova tarefa em segundo plano…").triggered.connect(self.new_task)
         m.addAction("Perguntar sobre o que copiei").triggered.connect(self.ask_clipboard)
         m.addAction("Abrir chat").triggered.connect(self.toggle_chat)
@@ -477,7 +476,7 @@ class Pet(QWidget):
         self._place_ground()
 
     def _set_follow(self, on: bool):
-        self.settings.follow = on; self.settings.save(); self.chat.history.custom.sync()
+        self.settings.follow = on; self.settings.save()
         self.follow = on
         self.last_activity.restart()
         self._pick_next() if on else self.set_mode("idle", "idle", 1000)
