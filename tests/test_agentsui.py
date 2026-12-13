@@ -47,8 +47,8 @@ def test_slash_menu_picks_saved_prompt_and_skill(tmp_path, monkeypatch):
     names = [e[1] for e in slash.entries()]; assert "Resumo rápido" in names and "revisar-pr" in names
     assert [e[1] for e in slash.match("/revisar-", slash.entries())] == ["revisar-pr"] and slash.match("/zzzz", slash.entries()) == []
     from claude_pet.chatwidgets import Composer
-    c = Composer(); c.show(); c.setPlainText("/resu")
-    assert c.pop.isVisible() and c.pop.count() >= 1
-    c._pick(); assert c.toPlainText().startswith("Resuma") and not c.pop.isVisible()
+    c = Composer(); c.show(); c.setPlainText("/resumo")
+    assert c.pop.isVisible() and c.pop.count() >= 2
+    c.pop.setCurrentRow([e[1] for e in c._all].index("Resumo rápido")); c._pick(); assert c.toPlainText() == "Resuma o diff em 3 linhas" and not c.pop.isVisible()
     c.setPlainText("/revisar-"); c._pick(); assert c.toPlainText() == "/revisar-pr "
     c.setPlainText("oi /nao e comando"); assert not c.pop.isVisible()
