@@ -135,6 +135,8 @@ class EconomyPanel(QScrollArea):
         super().showEvent(e)
         if not self.loaded:
             self.loaded = True; self.reload()
+        else:
+            self._rtk_refresh()
 
     def reload(self):
         self.render_all()
@@ -300,11 +302,50 @@ class EconomyPanel(QScrollArea):
         col.addWidget(t); col.addWidget(m); col.addWidget(d); l.addLayout(col, 1)
         b = QPushButton("GitHub ↗"); b.setObjectName("ghost"); b.setCursor(Qt.CursorShape.PointingHandCursor)
         from PySide6.QtCore import QUrl; from PySide6.QtGui import QDesktopServices
-        b.clicked.connect(lambda _=False, r=repo: QDesktopServices.openUrl(QUrl("https://github.com/" + r))); l.addWidget(b)
+        b.clicked.connect(lambda _=False, r=repo: QDesktopServices.openUrl(QUrl("https://github.com/" + r)))
+        if name == "RTK":
+            side = QVBoxLayout(); side.setSpacing(4); side.addWidget(self._rtk_button()); side.addWidget(b); l.addLayout(side)
+        else:
+            l.addWidget(b)
         return w
 
+    def _rtk_button(self):
+        from . import rtk
+        st = rtk.state()
+        b = QPushButton({"ativo": "✓ Ativo · ver economia", "sem-hook": "Ligar no Claude…", "ausente": "Instalar…"}[st]); b.setObjectName("ghost" if st == "ativo" else "primary")
+        b.setCursor(Qt.CursorShape.PointingHandCursor)
+        b.clicked.connect(lambda: self._rtk_click(rtk.state())); self._rtk_b = b; return b
+
+    def _rtk_refresh(self):
+        """Depois de instalar pelo terminal, o botao acompanha o estado real quando voce volta para esta aba."""
+        from . import rtk
+        b = getattr(self, "_rtk_b", None)
+        if b is not None:
+            try:
+                st = rtk.state(); b.setText({"ativo": "✓ Ativo · ver economia", "sem-hook": "Ligar no Claude…", "ausente": "Instalar…"}[st]); b.setObjectName("ghost" if st == "ativo" else "primary")
+                b.style().unpolish(b); b.style().polish(b)
+            except RuntimeError:
+                self._rtk_b = None
+
+    def _rtk_click(self, st: str):
+        from PySide6.QtWidgets import QMessageBox
+        from . import rtk
+        from .term import open_in_terminal
+        if st == "ativo":
+            QMessageBox.information(self, "RTK", rtk.gain() or "Ainda sem dados: o RTK conta a economia conforme você usa o Claude."); return
+        steps = rtk.install_steps() if st == "ausente" else rtk.init_step()
+        what = ("Isto baixa e instala um programa de terceiros (rtk-ai/rtk, licença Apache-2.0) e depois registra um hook no seu Claude Code "
+                "(~/.claude/settings.json) que reescreve comandos Bash para encurtar a saída.\n\n" if st == "ausente" else
+                "O RTK já está instalado. Isto registra o hook dele no seu Claude Code (~/.claude/settings.json).\n\n")
+        box = QMessageBox(self); box.setWindowTitle("Instalar o RTK"); box.setIcon(QMessageBox.Icon.Question)
+        box.setText(what + "Vai abrir um terminal e rodar:\n\n  " + "\n  ".join(steps) + "\n\nVocê acompanha tudo por lá (e digita a senha, se pedir).")
+        ok = box.addButton("Abrir o terminal e instalar", QMessageBox.ButtonRole.AcceptRole); box.addButton("Cancelar", QMessageBox.ButtonRole.RejectRole)
+        box.exec()
+        if box.clickedButton() is ok and not open_in_terminal(rtk.terminal_command(steps)):
+            QMessageBox.warning(self, "RTK", "Não achei um terminal. Rode no seu terminal:\n\n" + "\n".join(steps))
+
 TOOLS = [
-    ("RTK", "rtk-ai/rtk", "89,7 mil ★ · Apache-2.0", "Filtra a saída dos comandos antes de chegar ao Claude. É o que mais corta tokens de ferramenta (relatos de 60 a 90%). Instala um binário e um hook que reescreve os comandos Bash."),
+    ("RTK", "rtk-ai/rtk", "89,7 mil ★ · Apache-2.0", "Filtra a saída dos comandos antes de chegar ao Claude. É o que mais corta tokens de ferramenta (relatos de 60 a 90%). Instala um binário e um hook que reescreve os comandos Bash. O pet só instala depois que você confirma, num terminal que você acompanha."),
     ("ccusage", "ryoppippi/ccusage", "19,9 mil ★ · MIT", "Relatórios de tokens e custo por dia, sessão e modelo, lendo os mesmos arquivos do Claude Code. Só leitura."),
     ("claude-code-router", "musistudio/claude-code-router", "38,6 mil ★ · MIT", "Manda passos simples para um modelo mais barato e deixa o caro para o que importa."),
     ("context-mode", "mksglu/context-mode", "38,7 mil ★ · licença própria", "Faz o trabalho pesado em um sandbox e devolve só a resposta, sem lotar o contexto. Leia a licença antes."),

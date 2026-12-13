@@ -121,3 +121,19 @@ def test_make_visible_handles_spaced_format_and_flags_unknown_format(tmp_path):
     assert sessions.make_visible("b", str(tmp_path)) == 0 and sessions.broken
     assert "não reconhecem" in sessions.check_recent(str(tmp_path)) or "não reconhece" in sessions.check_recent(str(tmp_path))
     sessions.broken = False
+
+def test_rtk_state_and_commands(tmp_path, monkeypatch):
+    import json
+    from claude_pet import rtk
+    monkeypatch.setattr(rtk, "SETTINGS", tmp_path / "s.json")
+    monkeypatch.setattr(rtk.shutil, "which", lambda n: None)
+    assert rtk.state() == "ausente" and rtk.gain() == ""
+    monkeypatch.setattr(rtk.shutil, "which", lambda n: "/usr/bin/rtk" if n == "rtk" else None)
+    assert rtk.state() == "sem-hook"
+    (tmp_path / "s.json").write_text(json.dumps({"hooks": {"PreToolUse": [{"hooks": [{"command": "rtk hook claude"}]}]}}))
+    assert rtk.state() == "ativo"
+    monkeypatch.setattr(rtk, "IS_WIN", False); monkeypatch.setattr(rtk.shutil, "which", lambda n: "/opt/homebrew/bin/brew" if n == "brew" else None)
+    assert rtk.install_steps() == ["brew install rtk", "rtk init -g"]
+    monkeypatch.setattr(rtk.shutil, "which", lambda n: None)
+    assert rtk.install_steps()[0].startswith("curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk") and rtk.install_steps()[-1] == "rtk init -g"
+    cmd = rtk.terminal_command(["a", "b"]); assert cmd[:2] == ["bash", "-lc"] and cmd[2].startswith("a && b;")
