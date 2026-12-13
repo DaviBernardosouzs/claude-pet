@@ -14,9 +14,10 @@ SPEED = 90.0           # px/s andando
 FOLLOW_SPEED = 150.0
 FEET_PAD = 0           # o sprite encosta na borda de baixo do canvas
 IDLES = ["idle", "idle-breathe", "idle-look-around"]
-GAGS = ["reading", "thinking", "waiting-for-you"]
+GAGS = ["reading", "thinking", "inspecting", "waiting-for-you"]
 # evento do hook do Claude Code -> (animacao, balao padrao, ms ate voltar ao normal)
-TOOL_ANIM = {"Read": "reading", "Grep": "reading", "Glob": "reading", "WebSearch": "reading", "WebFetch": "reading",
+TOOL_ANIM = {"Read": "reading", "Grep": "inspecting", "Glob": "inspecting", "WebSearch": "inspecting", "WebFetch": "inspecting",
+             "Task": "inspecting", "Agent": "inspecting",
              "Edit": "typing", "MultiEdit": "typing", "Write": "typing", "NotebookEdit": "typing", "Bash": "typing"}
 CHAT_ANIM = {"thinking": "thinking", "typing": "typing", "idle": "done", "error": "error"}
 

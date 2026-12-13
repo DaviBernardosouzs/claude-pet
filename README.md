@@ -33,7 +33,8 @@ unix de uso exclusivo seu (`$XDG_RUNTIME_DIR/claude-pet.sock`). Vai só o nome d
 | Evento | Pet |
 |---|---|
 | `UserPromptSubmit` | pensando, balão "Pensando…" |
-| `PreToolUse` Read/Grep/Glob/Web | lendo sob o livro, "Lendo env.ts" |
+| `PreToolUse` Read | lendo sob o livro, "Lendo env.ts" |
+| `PreToolUse` Grep/Glob/Web/Agent | **detetive com lupa**, "Procurando ClaudeRunner" (inspecionando/analisando) |
 | `PreToolUse` Edit/Write/Bash | digitando no notebook, "$ npm test" |
 | `Notification` | acena, mostra o aviso (Claude precisa de você) |
 | `Stop` | comemora, "Pronto!" |
@@ -73,7 +74,7 @@ No chat, `☰` > aba **Personalizar** (prévia ao vivo; as escolhas ficam em `~/
 O mascote é desenhado em grade de pixels, sem contorno preto, em `tools/build_sprites.py`.
 `python3 tools/build_sprites.py` gera `assets/anim/<acessório>/*.json` (quadros + linha do tempo), uma pasta por acessório.
 Estados: `idle`, `idle-breathe`, `idle-look-around`, `walking`, `greeting`, `waiting-for-you`,
-`done`, `error`, `thinking` (balão), `typing` (notebook), `reading` e `asleep` (deitado sob o livro).
+`done`, `error`, `thinking` (balão), `typing` (notebook), `inspecting` (detetive com lupa), `parachute`, `reading` e `asleep` (deitado sob o livro).
 `tools/trace.py` traça uma imagem de pixel art ampliada para uma grade limpa.
 
 ## Pendente

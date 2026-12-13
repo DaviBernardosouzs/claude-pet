@@ -15,7 +15,8 @@ C = {"O": "#FB815A", "D": "#DB5D2F", "L": "#F8BD9D", "K": "#0A0A0A", "W": "#FFFD
      "X": "#4A000000", "x": "#2A000000",
      "N": "#2F4F94", "n": "#1F3770", "C": "#F6E4C4", "R": "#5A3A25", "J": "#F5C542",      # chapeu de mago, varinha, brilho
      "V": "#7B8FC4", "v": "#5E72A8", "E": "#4A2E1E",                                         # gorro de dormir, cafe
-     "U": "#3F63A8", "u": "#2B4A85"}                                                         # paraquedas                              # sombra no chao (ARGB)
+     "U": "#3F63A8", "u": "#2B4A85",
+     "Q": "#7A6C64", "q": "#2B2724", "T": "#9A8C82", "r": "#5E5954"}                                        # chapeu de detetive, lupa                                                         # paraquedas                              # sombra no chao (ARGB)
 BX, BY = 4, 20      # canto do corpo em pe
 BW, BH = 17, 13
 
@@ -208,6 +209,34 @@ def lying(breath=0, eyes="closed", z=0):
     return g
 
 # ---------- exporta
+def inspecting(ph=0):
+    """Detetive (ref): chapeu deerstalker, olho esquerdo grande, direito apertado, lupa varrendo."""
+    global ACC
+    old, ACC = ACC, "none"
+    g = standing(eyes="none", arm_r=1)
+    ACC = old
+    r0, c0 = BY, BX
+    P = lambda r, c, k: put(g, r0 + r, c0 + c, k)
+    R = lambda r, c, h, w, k: rect(g, r0 + r, c0 + c, h, w, k)
+    # chapeu
+    R(-1, -2, 1, 21, "q"); R(-2, -1, 1, 19, "Q"); R(-2, 1, 1, 15, "q")
+    for r, (a, b) in zip(range(-3, -9, -1), [(1, 15), (2, 14), (3, 13), (4, 12), (5, 11), (6, 10)]):
+        R(r, a, 1, b - a + 1, "Q"); P(r, a, "q"); P(r, b, "q")
+    R(-7, 7, 1, 3, "q"); R(-5, 5, 1, 4, "T"); R(-4, 4, 1, 3, "T")      # costura e brilho do tecido
+    R(-9, 6, 1, 2, "q"); R(-9, 9, 1, 2, "q"); P(-8, 6, "q"); P(-8, 10, "q")   # pontinhas do topo
+    # olhos: esquerdo grande, direito apertado
+    R(3, 3, 3, 2, "K"); R(4, 12, 1, 3 if ph % 2 == 0 else 2, "K")
+    # lupa que varre para cima e para baixo
+    sw = (0, -1, 0, 1)[ph % 4]
+    cr, cc = 3 + sw, 17
+    for (rr, c0_, w) in ((0, 2, 3), (1, 1, 5), (2, 0, 7), (3, 0, 7), (4, 0, 7), (5, 1, 5), (6, 2, 3)):
+        R(cr + rr, cc + c0_, 1, w, "r")                                 # aro
+    for (rr, c0_, w) in ((1, 2, 3), (2, 1, 5), (3, 1, 5), (4, 1, 5), (5, 2, 3)):
+        R(cr + rr, cc + c0_, 1, w, "w")                                 # vidro
+    P(cr + 2 + (ph % 2), cc + 2, "W"); P(cr + 2 + (ph % 2), cc + 3, "W")   # brilho que alterna
+    line(g, r0 + cr + 6, c0 + cc + 1, r0 + 11 + sw, c0 + 15, "r"); line(g, r0 + cr + 6, c0 + cc + 2, r0 + 11 + sw, c0 + 16, "r")        # cabo
+    return g
+
 def parachute(sway=0):
     g = standing(dy=-0, arm_l=-3, arm_r=-3, eyes="open")
     for k in [k for k in g if k[0] >= H - 2]:
@@ -291,6 +320,7 @@ def build(out):
     save("typing", [(160, typing(0)), (160, typing(1)), (160, typing(0)), (160, typing(1)), (160, typing(0)), (130, typing(1, True))])
     save("reading", [(1600, lying(0, "closed")), (1600, lying(1, "closed"))])
     save("asleep", [(1400, lying(0, "closed", 1)), (1400, lying(1, "closed", 2)), (1400, lying(0, "closed", 3)), (1400, lying(1, "closed", 1))])
+    save("inspecting", [(260, inspecting(0)), (260, inspecting(1)), (260, inspecting(2)), (260, inspecting(3))])
     save("parachute", [(220, parachute(0)), (220, parachute(0)), (220, parachute(1)), (220, parachute(1))])
 
 if __name__ == "__main__":
