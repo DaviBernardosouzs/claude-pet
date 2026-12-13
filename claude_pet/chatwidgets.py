@@ -37,6 +37,15 @@ class Composer(QPlainTextEdit):
     delegate = Signal()
     focus_changed = Signal(bool)
     cycle_mode = Signal()
+    attach_mime = Signal(object)          # colou uma imagem ou arquivos (Ctrl+V): vira anexo, nao texto
+
+    def canInsertFromMimeData(self, source):
+        return super().canInsertFromMimeData(source) or source.hasImage()
+
+    def insertFromMimeData(self, source):
+        if source.hasImage() or (source.hasUrls() and any(u.isLocalFile() for u in source.urls())):
+            self.attach_mime.emit(source); return
+        super().insertFromMimeData(source)
 
     def focusInEvent(self, e):
         super().focusInEvent(e); self.focus_changed.emit(True)

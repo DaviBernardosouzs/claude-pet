@@ -130,7 +130,9 @@ class ChatWindow(QWidget):
         top = QHBoxLayout(); self.att_name = QLabel(); self.att_name.setObjectName("attname"); self.att_sub = QLabel(); self.att_sub.setObjectName("attsub")
         col = QVBoxLayout(); col.setSpacing(0); col.addWidget(self.att_name); col.addWidget(self.att_sub)
         x = QPushButton("✕"); x.setObjectName("attx"); x.setCursor(Qt.CursorShape.PointingHandCursor); x.clicked.connect(self.clear_attachment)
-        top.addLayout(col, 1); top.addWidget(x, 0, Qt.AlignmentFlag.AlignTop); al.addLayout(top)
+        self.att_thumb = QLabel(); self.att_thumb.setFixedSize(56, 56); self.att_thumb.setAlignment(Qt.AlignmentFlag.AlignCenter); self.att_thumb.hide()
+        self.att_thumb.setStyleSheet(f"background:{render.PANEL};border:1px solid {render.BORDER};border-radius:8px;")
+        top.addWidget(self.att_thumb); top.addLayout(col, 1); top.addWidget(x, 0, Qt.AlignmentFlag.AlignTop); al.addLayout(top)
         grid = QGridLayout(); grid.setSpacing(6)
         for i, (label, _tpl) in enumerate(ACTIONS):
             b = QPushButton(label); b.setObjectName("act"); b.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -177,7 +179,7 @@ class ChatWindow(QWidget):
         self.history.open_memory.connect(self.open_memory); self.history.open_terminal.connect(self.terminal_in)
         self.min_b.clicked.connect(self.toggle_minimize); self.max_b.clicked.connect(self.toggle_maximize)
         self.comp_box = box
-        self.input.focus_changed.connect(self._composer_focus); self.input.cycle_mode.connect(self._cycle_mode)
+        self.input.attach_mime.connect(self._pasted); self.input.focus_changed.connect(self._composer_focus); self.input.cycle_mode.connect(self._cycle_mode)
         self.input.setAccessibleName("Mensagem para o Claude"); self.send_b.setAccessibleName("Enviar"); self.spark_b.setAccessibleName("Melhorar o prompt")
         self.pin_b.toggled.connect(self._set_pin)
         for seq, fn in (("Esc", self._escape), ("Ctrl+K", self.toggle_history), ("Ctrl+N", self.new_chat), ("Ctrl+L", lambda: self.input.setFocus())):
@@ -247,13 +249,35 @@ class ChatWindow(QWidget):
         """ref = trecho que entra no prompt ('o arquivo `/x`', 'o texto abaixo: ...')."""
         self.att = {"kind": kind, "ref": ref, "label": label, "sub": sub}
         self.att_name.setText(label if len(label) <= 46 else label[:45] + "…"); self.att_sub.setText(sub)
+        self._thumb(kind, ref)
         self.att_box.show(); self._enter_chat()
         if self._collapsed:
             self.toggle_minimize()
         self.input.setFocus()
 
+    def _thumb(self, kind: str, ref: str):
+        """Miniatura da imagem anexada (o caminho vem entre crases na referencia)."""
+        self.att_thumb.hide()
+        if kind != "imagem":
+            return
+        import re
+        from PySide6.QtGui import QPixmap
+        m = re.search(r"`([^`]+)`", ref)
+        pm = QPixmap(m.group(1)) if m else QPixmap()
+        if not pm.isNull():
+            self.att_thumb.setPixmap(pm.scaled(52, 52, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)); self.att_thumb.show()
+
+    def _pasted(self, mime):
+        """Ctrl+V com imagem ou arquivo copiado: vira anexo (o texto colado continua indo para a caixa)."""
+        from .quick import from_mime
+        att = from_mime(mime)
+        if att:
+            self.attach(*att)
+        else:
+            self.toast.show_msg("Não consegui ler o que foi colado", ms=2500)
+
     def clear_attachment(self):
-        self.att = None; self.att_box.hide()
+        self.att = None; self.att_box.hide(); self.att_thumb.hide()
 
     def run_action(self, label: str):
         if self.runner.busy or not self.att:

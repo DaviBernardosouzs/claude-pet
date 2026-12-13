@@ -19,3 +19,19 @@ def test_edit_schedule_updates_same_item(tmp_path, monkeypatch):
     assert panel.editing is None and panel.f_go.text() != "Salvar alterações"
     panel.edit_schedule(s); panel.f_time.setText("25:99"); panel.submit_form()
     assert s.time == "09:30" and panel.f_err.isVisible() is not None and panel.editing is s           # hora invalida nao salva
+
+def test_paste_image_becomes_attachment_with_thumbnail(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg")); monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data")); monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    QApplication.instance() or QApplication([])
+    import importlib, claude_pet.quick as quick
+    importlib.reload(quick)
+    from PySide6.QtCore import QMimeData
+    from PySide6.QtGui import QColor, QImage
+    from claude_pet.pet import Pet
+    pet = Pet(cwd=str(tmp_path)); chat = pet.chat
+    img = QImage(80, 40, QImage.Format.Format_RGB32); img.fill(QColor("#d97757"))
+    m = QMimeData(); m.setImageData(img)
+    chat.input.insertFromMimeData(m)
+    assert chat.att and chat.att["kind"] == "imagem" and "80×40" in chat.att["sub"] and not chat.att_thumb.pixmap().isNull()
+    chat.input.insertFromMimeData(QMimeData()); t = QMimeData(); t.setText("ola"); chat.input.insertFromMimeData(t)
+    assert chat.input.toPlainText() == "ola"                                                      # texto colado continua indo para a caixa
