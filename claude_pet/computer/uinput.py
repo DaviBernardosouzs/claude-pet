@@ -22,22 +22,10 @@ KEYS = {"esc": 1, "1": 2, "2": 3, "3": 4, "4": 5, "5": 6, "6": 7, "7": 8, "8": 9
         "backslash": 43, "z": 44, "x": 45, "c": 46, "v": 47, "b": 48, "n": 49, "m": 50, "comma": 51, "period": 52, "slash": 53, "alt": 56, "space": 57,
         "capslock": 58, "f1": 59, "f2": 60, "f3": 61, "f4": 62, "f5": 63, "f6": 64, "f7": 65, "f8": 66, "f9": 67, "f10": 68, "f11": 87, "f12": 88,
         "home": 102, "up": 103, "pageup": 104, "left": 105, "right": 106, "end": 107, "down": 108, "pagedown": 109, "insert": 110, "delete": 111, "super": 125}
-ALIASES = {"control": "ctrl", "ctl": "ctrl", "return": "enter", "escape": "esc", "del": "delete", "pgup": "pageup", "pgdn": "pagedown", "pgdown": "pagedown",
-           "windows": "super", "win": "super", "meta": "super", "cmd": "super", "option": "alt", "spacebar": "space", "bksp": "backspace", "ins": "insert",
-           "-": "minus", "=": "equal", "[": "lbracket", "]": "rbracket", ";": "semicolon", "'": "apostrophe", "`": "grave", "\\": "backslash", ",": "comma", ".": "period", "/": "slash"}
-
 def parse_combo(combo: str) -> list:
-    """'ctrl+shift+t' -> [29, 42, 20] (modificadoras primeiro). Levanta ValueError se alguma tecla for desconhecida."""
-    codes = []
-    for part in [p.strip().lower() for p in combo.replace(" ", "").split("+") if p.strip()]:
-        name = ALIASES.get(part, part)
-        if name not in KEYS:
-            raise ValueError(f"tecla desconhecida: {part!r}")
-        codes.append(KEYS[name])
-    if not codes:
-        raise ValueError("combinacao vazia")
-    mods = {29, 42, 56, 125}
-    return [c for c in codes if c in mods] + [c for c in codes if c not in mods]
+    """'ctrl+shift+t' -> [29, 42, 20] (codigos do Linux; modificadoras primeiro)."""
+    from .keys import normalize
+    return [KEYS[n] for n in normalize(combo)]
 
 class Virtual:
     """Um ponteiro absoluto e um teclado virtuais (ou um registro de acoes, no modo de teste)."""

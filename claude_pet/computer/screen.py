@@ -1,5 +1,5 @@
 """Captura de tela (Spectacle) reduzida para o modelo: menos pixels = menos tokens."""
-import base64, os, shutil, subprocess, tempfile
+import base64, os, shutil, subprocess, sys, tempfile
 
 MAX_EDGE = int(os.environ.get("CLAUDE_PET_SHOT_MAX", "1280"))
 
@@ -11,6 +11,24 @@ def to_physical(x: float, y: float, scale: float) -> tuple:
     """Coordenada na imagem que o modelo viu -> pixel real da tela."""
     return x / scale, y / scale
 
+def _capture():
+    """Print da tela inteira: Spectacle (Linux/KDE), screencapture (macOS) ou o proprio Qt (Windows)."""
+    from PySide6.QtGui import QGuiApplication, QImage
+    if sys.platform.startswith("win"):
+        app = QGuiApplication.instance() or QGuiApplication([])
+        scr = QGuiApplication.primaryScreen()
+        return scr.grabWindow(0).toImage()
+    tool = ["screencapture", "-x", "-t", "png"] if sys.platform == "darwin" else ["spectacle", "-b", "-n", "-f", "-o"]
+    if not shutil.which(tool[0]):
+        raise RuntimeError(f"{tool[0]} nao encontrado")
+    fd, path = tempfile.mkstemp(suffix=".png", prefix="claude-pet-shot-"); os.close(fd)
+    try:
+        subprocess.run(tool + [path], capture_output=True, timeout=20)
+        return QImage(path)
+    finally:
+        try: os.unlink(path)
+        except OSError: pass
+
 def grab() -> tuple:
     """-> (png_reduzido_bytes, largura_vista, altura_vista, largura_real, altura_real, escala)"""
     from PySide6.QtCore import QBuffer, QByteArray, QIODevice, Qt
@@ -19,15 +37,7 @@ def grab() -> tuple:
     if fake:
         img = QImage(fake)
     else:
-        if not shutil.which("spectacle"):
-            raise RuntimeError("Spectacle nao encontrado")
-        fd, path = tempfile.mkstemp(suffix=".png", prefix="claude-pet-shot-"); os.close(fd)
-        try:
-            subprocess.run(["spectacle", "-b", "-n", "-f", "-o", path], capture_output=True, timeout=20)
-            img = QImage(path)
-        finally:
-            try: os.unlink(path)
-            except OSError: pass
+        img = _capture()
     if img.isNull():
         raise RuntimeError("nao consegui capturar a tela")
     pw, ph = img.width(), img.height()

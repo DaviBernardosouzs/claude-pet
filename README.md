@@ -93,7 +93,8 @@ Como o «computer use» do Claude no desktop: o botão **🖱 PC** no chat deixa
 - Ver a tela não pede aprovação (cada print gasta tokens). **Clicar, arrastar, rolar, teclar e digitar pedem a sua aprovação no bichinho, a cada ação**, ou por **5 minutos** se você liberar. Teclas perigosas (Alt+F4, Ctrl+Q…) sempre perguntam.
 - Um **cursor laranja do Claude** (a seta em pixel art com a etiqueta «Claude») desliza até onde ele vai agir e faz uma ondinha no clique. Menu do bichinho > **■ Parar o controle do PC** nega tudo e desliga. Pet fechado = nenhuma ação (negado).
 - Limite de 60 ações por minuto. Nunca vale para agentes de fundo.
-- Funciona no Wayland (KDE): usa mouse e teclado virtuais do `/dev/uinput` e o Spectacle para o print. `claude-pet doctor` diz se falta algo (normalmente permissão no `/dev/uinput`).
+- **Linux (KDE/Wayland):** mouse e teclado virtuais do `/dev/uinput` e o Spectacle para o print. **Windows:** `SendInput` e o print do Qt. **macOS:** CoreGraphics e `screencapture`, com a permissão de Acessibilidade e de Gravação de Tela para o app que abre o pet. `claude-pet doctor` diz se falta algo.
+- No Linux é testado de ponta a ponta (clique, digitação e teclas chegando de verdade a uma janela). No Windows e no macOS o CI confere o mapa de teclas e, quando o sistema permite, o movimento real do ponteiro; clique e digitação ainda não foram vistos funcionando numa máquina real.
 
 ## Eficiência: use o Claude melhor e gaste menos
 - **Medidor de contexto e custo:** uma barra fina sob o cabeçalho do chat (verde, âmbar, vermelha) mostra quanto da janela do modelo já

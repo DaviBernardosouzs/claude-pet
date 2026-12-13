@@ -5,7 +5,7 @@ ou dentro da janela de minutos que voce liberar. Se o pet nao responder, a acao 
 """
 import json, os, shutil, socket, subprocess, sys, time
 
-from . import uinput
+from .input import Virtual, parse_combo
 from .screen import b64, grab, to_physical
 
 PROTOCOL = "2024-11-05"
@@ -40,7 +40,7 @@ class State:
 
     def device(self):
         if self.dev is None:
-            self.dev = uinput.Virtual()
+            self.dev = Virtual()
         return self.dev
 
 S = State()
@@ -51,7 +51,8 @@ def confirm(question: str, detail: str, x=None, y=None, danger: bool = False) ->
     if forced:                                                    # so para testes
         return forced == "allow", "" if forced == "allow" else "negado (teste)"
     try:
-        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); s.settimeout(1.0); s.connect(sock_path()); s.settimeout(58.0)
+        from ..hook import connect
+        s = connect(58.0)
     except OSError:
         return False, "o pet nao esta aberto, entao nao ha como aprovar. Abra o claude-pet."
     S.n += 1
@@ -124,7 +125,7 @@ def paste_text(text: str):
             cb.setText(prev); _pump(0.3)
             raise RuntimeError("nao consegui preparar o texto na area de transferencia; nada foi digitado")
         _pump(0.1)
-    S.device().keys("ctrl+v"); _pump(0.7)             # continua vivo para entregar o texto ao aplicativo que colar
+    S.device().keys("super+v" if sys.platform == "darwin" else "ctrl+v"); _pump(0.7)             # continua vivo para entregar o texto ao aplicativo que colar
     cb.setText(prev); _pump(0.4)                       # devolve o que voce tinha copiado
 
 def text_result(t: str, error: bool = False) -> dict:
@@ -159,7 +160,7 @@ def call(name: str, a: dict) -> dict:
             dev.move(x1 + (x2 - x1) * i / 10, y1 + (y2 - y1) * i / 10); time.sleep(0.03)
         dev.button("left", False); return text_result("ok")
     if name == "computer_key":
-        keys = str(a["keys"]); uinput.parse_combo(keys)           # valida antes de perguntar
+        keys = str(a["keys"]); parse_combo(keys)           # valida antes de perguntar
         danger = keys.lower().replace(" ", "") in DANGEROUS_KEYS
         ok, why = confirm("Pressionar tecla?", keys, danger=danger)
         if not ok: return text_result("Acao NAO realizada: " + why, True)
