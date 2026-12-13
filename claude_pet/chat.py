@@ -217,7 +217,10 @@ class CustomizePanel(QScrollArea):
         self.chk = {}
         for key, label in (("walk", "Andar pela tela"), ("follow", "Seguir o cursor do mouse"),
                            ("react", "Reagir ao Claude Code (animações e balão)"),
-                           ("auto_minimize", "Minimizar o chat ao clicar fora"), ("shadow", "Sombra no chão")):
+                           ("auto_minimize", "Minimizar o chat ao clicar fora"), ("shadow", "Sombra no chão"),
+                           ("notify", "Notificar quando uma tarefa longa terminar ou eu precisar de você"),
+                           ("night_sleep", "Dormir logo à noite (22h às 6h)"),
+                           ("affection", "Carinho: reage quando o mouse para em cima")):
             c = QCheckBox(label); c.setCursor(Qt.CursorShape.PointingHandCursor)
             c.toggled.connect(lambda v, k=key: self._set(k, bool(v))); self.chk[key] = c; lay.addWidget(c)
         row = QHBoxLayout(); lb = QLabel("Dormir depois de ficar parado"); lb.setObjectName("cardSub")

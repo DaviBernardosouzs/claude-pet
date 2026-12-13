@@ -15,6 +15,9 @@ class Settings:
     auto_minimize: bool = True   # minimiza o chat ao clicar fora
     shadow: bool = True          # sombra no chao
     sleep_min: int = 2           # dorme apos N min parado; 0 = nunca
+    notify: bool = True          # notificacao do sistema: tarefa longa terminou / preciso de voce
+    night_sleep: bool = True     # dorme depois de 30 s parado entre 22h e 6h
+    affection: bool = True       # reage com carinho quando o mouse para em cima
 
     @classmethod
     def load(cls) -> "Settings":

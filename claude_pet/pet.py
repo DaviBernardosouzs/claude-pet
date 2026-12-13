@@ -1,5 +1,5 @@
 """Janela do mascote: anda pela base da tela, segue o cursor, abre o mini chat ao clicar."""
-import os, random, shutil, subprocess
+import datetime, os, random, shutil, subprocess, time
 from PySide6.QtCore import QElapsedTimer, QPoint, QTimer, Qt, Signal
 from PySide6.QtGui import QAction, QCursor, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QWidget
@@ -51,6 +51,8 @@ class Pet(QWidget):
         self.mode_until = 4000
         self.follow = self.settings.follow
         self.fall_y = 0.0
+        self.task_start = 0.0
+        self.hover_timer = QTimer(self, singleShot=True, interval=700); self.hover_timer.timeout.connect(self._pet_me)
         self.dir = 1
         self.flip = False
         self.x = 100.0
@@ -116,15 +118,65 @@ class Pet(QWidget):
         if ev == "SessionStart":
             self.set_mode("claude", "greeting", 3500); self.bubble.say("Claude Code aberto" + (f" em {e['cwd']}" if e.get("cwd") else ""), 3500)
         elif ev == "UserPromptSubmit":
+            self.task_start = time.time()
             self.set_mode("claude", "thinking", 20000); self.bubble.say("Pensando…")
         elif ev == "PreToolUse":
             self.set_mode("claude", TOOL_ANIM.get(e.get("tool", ""), "thinking"), 20000); self.bubble.say(text or "Trabalhando…")
+        elif ev == "PostToolUseFailure":
+            msg = "✕ Testes falharam" if e.get("test") else "✕ " + (e.get("err") or text or "Deu erro")
+            self.set_mode("claude", "error", 5000); self.bubble.say(msg, 7000)
+        elif ev == "PostToolUse":                     # so chega para testes/lint/build que passaram
+            self.set_mode("claude", "done", 3200); self.bubble.say("✓ " + ("Testes passaram" if "test" in text.lower() or "pytest" in text.lower() or "vitest" in text.lower() else "Passou"), 4500)
+        elif ev == "PreCompact":
+            self.set_mode("claude", "thinking", 9000); self.bubble.say("Compactando o contexto…", 7000)
         elif ev == "Notification":
-            self.set_mode("claude", "waiting-for-you", 120000); self.bubble.say(text or "Preciso de você", 20000)
+            kind = e.get("kind", "")
+            low = text.lower()
+            if "limit" in low or "usage" in low or "quota" in low:
+                msg, anim = "⚠ " + (text or "Perto do limite de uso"), "alert"
+            elif kind == "permission_prompt" or "permission" in low:
+                msg, anim = "Preciso da sua permissão", "alert"
+            elif kind == "idle_prompt":
+                msg, anim = "Esperando você", "waiting-for-you"
+            else:
+                msg, anim = text or "Preciso de você", "alert"
+            self.set_mode("claude", anim, 120000); self.bubble.say(msg, 40000)
+            self._notify("Claude precisa de você", msg if anim == "alert" else (e.get("cwd") or "Esperando sua resposta"))
+        elif ev == "StopFailure":
+            self.set_mode("claude", "error", 8000); self.bubble.say("⚠ " + (text or "Falha da API"), 12000)
+            self._notify("Claude parou com erro", text or "Falha da API")
         elif ev == "Stop":
-            self.set_mode("claude", "done", 3500); self.bubble.say("Pronto!", 3500)
+            dur = time.time() - self.task_start if self.task_start else 0
+            self.task_start = 0.0
+            label = "Pronto!" if dur < 10 else f"Pronto! ({int(dur // 60)}min{int(dur % 60):02d}s)" if dur >= 60 else f"Pronto! ({int(dur)}s)"
+            self.set_mode("claude", "done", 4200); self.bubble.say(label, 4200)
+            if dur >= 30:
+                self._notify("Claude terminou", (e.get("cwd") or "tarefa") + f" · {int(dur // 60)}min{int(dur % 60):02d}s")
         elif ev == "SessionEnd":
             self.set_mode("claude", "idle", 1500); self.bubble.say("Até mais", 1500)
+
+    def _notify(self, title: str, message: str):
+        """Aviso na area de notificacoes, so se o chat do pet nao estiver na sua frente."""
+        if self.settings.notify and not (self.chat.isVisible() and self.chat.isActiveWindow()):
+            self.tray.showMessage(title, message, QSystemTrayIcon.MessageIcon.NoIcon, 7000)
+
+    # ---- carinho: o mouse parado em cima por um instante
+    def enterEvent(self, e):
+        if self.settings.affection and self.mode in ("idle", "walk", "greeting", "follow"):
+            self.hover_timer.start()
+
+    def leaveEvent(self, e):
+        self.hover_timer.stop()
+
+    def _pet_me(self):
+        if self.settings.affection and self.underMouse() and self.mode in ("idle", "walk", "greeting", "follow"):
+            self.last_activity.restart(); self.set_mode("idle", "happy", 2600)
+
+    def _sleep_ms(self) -> int:
+        h = datetime.datetime.now().hour
+        if self.settings.night_sleep and (h >= 22 or h < 6):
+            return 30_000
+        return self.settings.sleep_min * 60_000
 
     def _on_chat_state(self, state: str):
         self.last_activity.restart()
@@ -169,7 +221,7 @@ class Pet(QWidget):
                 self.set_mode("idle", "idle", 1500)
         elif self.mode == "sleep":
             pass
-        elif self.settings.sleep_min and self.last_activity.elapsed() > self.settings.sleep_min * 60_000 and not self.follow:
+        elif self._sleep_ms() and self.last_activity.elapsed() > self._sleep_ms() and not self.follow:
             self.set_mode("sleep", "asleep")
         elif self.mode == "walk":
             self.x += self.dir * SPEED * dt

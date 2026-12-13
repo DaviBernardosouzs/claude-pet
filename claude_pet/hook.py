@@ -32,6 +32,12 @@ def describe(tool: str, inp: dict) -> str:
         return "Chamando um ajudante"
     return short(tool)
 
+TEST_WORDS = ("npm test", "npm run test", "pnpm test", "yarn test", "vitest", "jest", "pytest", "go test", "cargo test",
+              "mvn test", "gradle test", "phpunit", "rspec", "npm run typecheck", "tsc --noemit", "npm run lint", "npm run build")
+
+def is_test(tool: str, inp: dict) -> bool:
+    return tool == "Bash" and any(w in str(inp.get("command", "")).lower() for w in TEST_WORDS)
+
 def main():
     if os.environ.get("CLAUDE_PET_CHILD"):
         return  # o proprio chat do pet nao deve disparar o pet
@@ -47,6 +53,26 @@ def main():
         msg["text"] = describe(tool, d.get("tool_input") or {})
     elif ev == "Notification":
         msg["text"] = short(d.get("message", "Preciso de você"), 60)
+        msg["kind"] = str(d.get("notification_type", ""))
+    elif ev == "PostToolUseFailure":
+        if d.get("is_interrupt"):
+            return                                  # voce interrompeu: nao e falha
+        tool = d.get("tool_name", "")
+        msg["tool"] = tool
+        msg["text"] = describe(tool, d.get("tool_input") or {})
+        msg["err"] = short(str(d.get("error", "")).splitlines()[0] if d.get("error") else "", 48)
+        msg["test"] = is_test(tool, d.get("tool_input") or {})
+    elif ev == "PostToolUse":
+        tool = d.get("tool_name", "")
+        if not is_test(tool, d.get("tool_input") or {}):
+            return                                  # so avisamos testes que passaram; o resto seria ruido
+        msg["tool"] = tool
+        msg["text"] = describe(tool, d.get("tool_input") or {})
+        msg["test"] = True
+    elif ev == "PreCompact":
+        msg["text"] = str(d.get("trigger", ""))
+    elif ev == "StopFailure":
+        msg["text"] = short(str(d.get("error") or d.get("message") or "falha da API"), 60)
     try:
         s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         s.settimeout(0.3)

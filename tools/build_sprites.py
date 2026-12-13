@@ -16,6 +16,7 @@ C = {"O": "#FB815A", "D": "#DB5D2F", "L": "#F8BD9D", "K": "#0A0A0A", "W": "#FFFD
      "N": "#2F4F94", "n": "#1F3770", "C": "#F6E4C4", "R": "#5A3A25", "J": "#F5C542",      # chapeu de mago, varinha, brilho
      "V": "#7B8FC4", "v": "#5E72A8", "E": "#4A2E1E",                                         # gorro de dormir, cafe
      "U": "#3F63A8", "u": "#2B4A85",
+     "Z": "#FF6F9C", "A": "#8EC9F2", "F": "#E5484D", "y": "#F5C542", "m": "#5FB3A5", "k": "#B49FCC",   # coracao, suor, alerta, confete
      "Q": "#7A6C64", "q": "#2B2724", "T": "#9A8C82", "r": "#5E5954"}                                        # chapeu de detetive, lupa                                                         # paraquedas                              # sombra no chao (ARGB)
 BX, BY = 4, 20      # canto do corpo em pe
 BW, BH = 17, 13
@@ -107,6 +108,12 @@ def standing(dy=0, dx=0, eyes="open", eye_shift=0, arm_l=0, arm_r=0, lift=(0, 0,
     if eyes == "open":
         for c in (3 + eye_shift, 13 + eye_shift):
             rect(g, BY + 3 + dy, BX + c + dx, 3, 1, "K")
+    elif eyes == "happy":      # ^ ^
+        for c0_ in (2, 12):
+            put(g, BY + 4 + dy, BX + c0_ + dx, "K"); put(g, BY + 3 + dy, BX + c0_ + 1 + dx, "K"); put(g, BY + 4 + dy, BX + c0_ + 2 + dx, "K")
+    elif eyes == "sad":        # >  <
+        for c0_, a_, b_ in ((3, 3, 4), (13, 13, 12)):
+            put(g, BY + 3 + dy, BX + a_ + dx, "K"); put(g, BY + 4 + dy, BX + b_ + dx, "K"); put(g, BY + 5 + dy, BX + a_ + dx, "K")
     elif eyes == "half":
         for c in (3 + eye_shift, 13 + eye_shift):
             rect(g, BY + 4 + dy, BX + c + dx, 1, 1, "K")
@@ -209,6 +216,36 @@ def lying(breath=0, eyes="closed", z=0):
     return g
 
 # ---------- exporta
+HEART = ["01010", "11111", "01110", "00100"]
+
+def hearts(g, ph):
+    for i, (dc, off) in enumerate(((14, 0), (19, 3))):
+        r0 = BY - 5 - ((ph * 2 + off) % 9)
+        for r, row in enumerate(HEART):
+            for c, ch in enumerate(row):
+                if ch == "1" and (i == 0 or ph % 2 == 0 or True):
+                    put(g, r0 + r, BX + dc + c - 2, "Z")
+    return g
+
+def sweat(g, dy=0):
+    for r, c in ((1, 16), (2, 16), (3, 15), (3, 16), (3, 17), (4, 16)):
+        put(g, BY + r + dy, BX + c, "A")
+    return g
+
+def alert_mark(g, bob):
+    r = BY - 9 + bob
+    rect(g, r, BX + 8, 5, 2, "F"); rect(g, r + 6, BX + 8, 2, 2, "F")
+    return g
+
+CONFETTI = [(2, 3, "y"), (4, 9, "Z"), (1, 15, "m"), (5, 21, "k"), (3, 27, "y"), (7, 6, "m"), (6, 17, "Z"), (8, 25, "k"), (0, 11, "k"), (9, 2, "Z"), (10, 13, "y"), (9, 29, "m")]
+
+def confetti(g, ph):
+    for r, c, k in CONFETTI:
+        rr = (r + ph * 3) % 22 + 4
+        if rr < BY - 1 or c < BX - 3 or c > BX + BW + 3:
+            put(g, rr, c, k)
+    return g
+
 def inspecting(ph=0):
     """Detetive (ref): chapeu deerstalker, olho esquerdo grande, direito apertado, lupa varrendo."""
     global ACC
@@ -307,8 +344,13 @@ def build(out):
     save("walking", [(140, S(lift=(1, 0, 0, 1), dy=0)), (110, S()), (140, S(lift=(0, 1, 1, 0))), (110, S())])
     save("greeting", [(160, S()), (140, S(dy=-2, arm_l=-2, arm_r=-2)), (140, S(dy=-3, arm_l=-3, arm_r=-3)), (140, S(dy=-2, arm_l=-2, arm_r=-2)), (160, S()), (1800, S(arm_r=-3))])
     save("waiting-for-you", [(700, S(arm_r=-3)), (400, S(arm_r=-4)), (700, S(arm_r=-3)), (400, S(arm_r=-2))])
-    save("done", [(160, S()), (140, S(dy=-2, arm_l=-3, arm_r=-3)), (200, S(dy=-3, arm_l=-4, arm_r=-4)), (140, S(dy=-2, arm_l=-3, arm_r=-3)), (500, S(arm_l=-3, arm_r=-3))])
-    save("error", [(90, S(dx=-1, eyes="half")), (90, S(dx=1, eyes="half"))] * 4 + [(900, S(eyes="half"))])
+    save("done", [(120, confetti(S(dy=-2, arm_l=-3, arm_r=-3, eyes="happy"), 0)), (120, confetti(S(dy=-3, arm_l=-4, arm_r=-4, eyes="happy"), 1)),
+                  (120, confetti(S(dy=-2, arm_l=-3, arm_r=-3, eyes="happy"), 2)), (120, confetti(S(arm_l=-3, arm_r=-3, eyes="happy"), 3)),
+                  (120, confetti(S(dy=-2, arm_l=-3, arm_r=-3, eyes="happy"), 4)), (500, S(arm_l=-3, arm_r=-3, eyes="happy"))])
+    save("error", [(90, sweat(S(dx=-1, eyes="sad"))), (90, sweat(S(dx=1, eyes="sad", arm_l=1, arm_r=1), 1))] * 5 + [(1100, sweat(S(eyes="sad", arm_l=1, arm_r=1)))])
+    save("happy", [(260, hearts(S(eyes="happy", arm_l=-1, arm_r=-1), 0)), (260, hearts(S(eyes="happy", dy=-1, arm_l=-2, arm_r=-2), 1)),
+                   (260, hearts(S(eyes="happy", arm_l=-1, arm_r=-1), 2)), (260, hearts(S(eyes="happy", dy=-1, arm_l=-2, arm_r=-2), 3))])
+    save("alert", [(260, alert_mark(S(arm_r=-4), 0)), (260, alert_mark(S(arm_r=-3), -1)), (260, alert_mark(S(arm_r=-4), 0)), (260, alert_mark(S(arm_r=-3), 1))])
     bub, dots = bubble()
     blocks = [[(3, 21), (3, 22), (4, 21), (4, 22)], [(5, 24), (5, 25), (6, 24), (6, 25)], [(6, 22)]]
     def think(n):

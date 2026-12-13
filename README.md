@@ -34,11 +34,21 @@ unix de uso exclusivo seu (`$XDG_RUNTIME_DIR/claude-pet.sock`). Vai só o nome d
 |---|---|
 | `UserPromptSubmit` | pensando, balão "Pensando…" |
 | `PreToolUse` Read | lendo sob o livro, "Lendo env.ts" |
-| `PreToolUse` Grep/Glob/Web/Agent | **detetive com lupa**, "Procurando ClaudeRunner" (inspecionando/analisando) |
+| `PreToolUse` Grep/Glob/Web/Agent | detetive com lupa, "Procurando ClaudeRunner" |
 | `PreToolUse` Edit/Write/Bash | digitando no notebook, "$ npm test" |
-| `Notification` | acena, mostra o aviso (Claude precisa de você) |
-| `Stop` | comemora, "Pronto!" |
+| `PostToolUseFailure` | olhos tristes + gota de suor, "✕ Testes falharam" / "✕ <erro>" (interrupção sua não conta) |
+| `PostToolUse` (Bash de teste/lint/build) | olhos felizes, "✓ Testes passaram" |
+| `Notification` | **"!" vermelho**: "Preciso da sua permissão", aviso de limite de uso, ou "Esperando você" |
+| `StopFailure` | falha da API (ex.: limite de uso): "⚠ <erro>" e notificação do sistema |
+| `PreCompact` | "Compactando o contexto…" |
+| `Stop` | confete, "Pronto! (1min35s)" |
 | `SessionStart`/`SessionEnd` | cumprimenta / se despede |
+
+**Avisos que importam** vão também para a área de notificações do KDE quando a tarefa levou 30 s ou mais, quando o Claude
+precisa de você (permissão) e quando para com erro, só se o chat do pet não estiver na sua frente. O pet nunca aprova nada por você.
+
+**Vida própria:** mouse parado em cima por um instante = carinho (olhos felizes e corações); entre 22h e 6h ele dorme depois
+de 30 s parado. Tudo isso liga e desliga na aba Personalizar.
 
 Sessões do Claude Code já abertas só enviam eventos depois de reiniciadas. O chat do próprio pet não dispara o pet
 (`CLAUDE_PET_CHILD`).
