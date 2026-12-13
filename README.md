@@ -22,6 +22,16 @@ No chat, `☰` > **Plugins**. Tudo vai pelo `claude plugin` (a fonte oficial), e
 - O chat do pet reinicia o `claude` dele quando algo muda, e o próximo envio já usa o plugin novo. Terminais já abertos precisam ser
   reiniciados.
 
+## Economia de tokens (aba Economia)
+Mede de onde vem o gasto e deixa cortar com um clique, sem instalar nada de terceiros:
+- **Gasto fixo por sessão:** soma o que o Claude já carrega antes de você escrever (descrições de plugins, skills soltas e o `CLAUDE.md`
+  do projeto atual), com o custo de cada plugin vindo do próprio `claude plugin details`. Cada item tem barra, cor (verde, âmbar, vermelho)
+  e **interruptor para desligar**; plugins sincronizados também desligam e religam aqui. Avisa o maior vilão e plugins **duplicados**.
+- **Consumo real (7 dias):** lido dos arquivos de conversa do Claude Code, sem contar a mesma mensagem duas vezes. Mostra tokens novos
+  de entrada, de saída e a fatia vinda do cache, por dia e por projeto.
+- **Ferramentas que ajudam:** RTK, ccusage, claude-code-router, context-mode e Token Optimizer, com estrelas e licença (verificadas no
+  GitHub em 13/12/2026). Os números de economia dessas ferramentas são autodeclarados; nenhuma é instalada pelo pet sem você pedir.
+
 ## Eficiência: use o Claude melhor e gaste menos
 - **Medidor de contexto e custo:** uma barra fina sob o cabeçalho do chat (verde, âmbar, vermelha) mostra quanto da janela do modelo já
   foi usada, e o cabeçalho mostra «34% do contexto · US$ 0,12». Os números vêm do próprio Claude Code (tokens de entrada e cache,

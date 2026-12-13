@@ -10,6 +10,7 @@ from . import history, render, sprites
 from .runner import ClaudeRunner, RunnerAsk
 from .tasks import Task, TaskManager, templates
 from .pluginsui import PluginsPanel
+from .economy import EconomyPanel
 from .ui import MENU_QSS, Select, Switch, mark, menu
 from .ux import Toast
 from .hook import describe
@@ -330,12 +331,13 @@ class HistoryPanel(QWidget):
         self.tasks_panel = TasksPanel(mgr, cwd_provider)
         self.tasks_panel.open_task.connect(self.open_task_sig)
         self.plugins_panel = PluginsPanel()
+        self.economy_panel = EconomyPanel(cwd_provider)
         self.mode = "tasks"                 # tasks | recent | projects | memory | plugins
         self.current = None                 # projeto aberto na aba Projetos
         self.search = QLineEdit(); self.search.setObjectName("search"); self.search.setPlaceholderText("Buscar…")
         self.tabs = {}
         tabs = QHBoxLayout()
-        for key, label in (("tasks", "Tarefas"), ("recent", "Recentes"), ("projects", "Projetos"), ("memory", "Memória"), ("plugins", "Plugins")):
+        for key, label in (("tasks", "Tarefas"), ("recent", "Recentes"), ("projects", "Projetos"), ("memory", "Memória"), ("plugins", "Plugins"), ("economy", "Economia")):
             b = QPushButton(label); b.setObjectName("tab"); b.setCheckable(True); b.setCursor(Qt.CursorShape.PointingHandCursor)
             b.clicked.connect(lambda _=False, k=key: self.set_mode(k)); self.tabs[key] = b; tabs.addWidget(b)
         tabs.addStretch()
@@ -361,7 +363,7 @@ class HistoryPanel(QWidget):
         self.d_new.clicked.connect(lambda: self.new_chat_in.emit(self.current))
         self.d_mem.clicked.connect(self._project_memory)
         self.d_term.clicked.connect(lambda: self.open_terminal.emit(self.current))
-        lay.addWidget(self.search); lay.addLayout(tabs); lay.addWidget(self.back_b); lay.addWidget(self.detail); lay.addWidget(self.list, 1); lay.addWidget(self.tasks_panel, 1); lay.addWidget(self.plugins_panel, 1)
+        lay.addWidget(self.search); lay.addLayout(tabs); lay.addWidget(self.back_b); lay.addWidget(self.detail); lay.addWidget(self.list, 1); lay.addWidget(self.tasks_panel, 1); lay.addWidget(self.plugins_panel, 1); lay.addWidget(self.economy_panel, 1)
         self.search.textChanged.connect(self.populate); self.list.itemClicked.connect(self._clicked); self.list.itemActivated.connect(self._clicked)
         self.search.installEventFilter(self); self.search.returnPressed.connect(self._first_item)
 
@@ -431,10 +433,10 @@ class HistoryPanel(QWidget):
         q = self.search.text().strip().lower()
         for k, b in self.tabs.items():
             b.setChecked(k == self.mode)
-        is_tasks, is_plugins = self.mode == "tasks", self.mode == "plugins"
-        self.tasks_panel.setVisible(is_tasks); self.plugins_panel.setVisible(is_plugins)
-        self.list.setVisible(not (is_tasks or is_plugins)); self.search.setVisible(not (is_tasks or is_plugins))
-        if is_plugins:
+        is_tasks, is_plugins, is_eco = self.mode == "tasks", self.mode == "plugins", self.mode == "economy"
+        self.tasks_panel.setVisible(is_tasks); self.plugins_panel.setVisible(is_plugins); self.economy_panel.setVisible(is_eco)
+        self.list.setVisible(not (is_tasks or is_plugins or is_eco)); self.search.setVisible(not (is_tasks or is_plugins or is_eco))
+        if is_plugins or is_eco:
             self.detail.hide(); self.back_b.hide(); return
         if is_tasks:
             self.detail.hide(); self.back_b.hide()
@@ -558,6 +560,7 @@ class ChatWindow(QWidget):
         self.history.open_task_sig.connect(self.open_task)
         self.history.tasks_panel.toast.connect(lambda t, a, cb: self.toast.show_msg(t, a, cb))
         self.history.plugins_panel.changed.connect(self.runner.restart_next)
+        self.history.economy_panel.plugin_changed.connect(self.runner.restart_next)
         QTimer.singleShot(2500, self.history.plugins_panel.preload)      # catalogo pronto antes de voce abrir a aba
         self.stack = QStackedWidget(); self.stack.addWidget(self.view); self.stack.addWidget(self.history)
         self.ctx_bar = CtxBar()

@@ -211,9 +211,8 @@ class PluginsPanel(QWidget):
             col.addWidget(t); col.addWidget(s); lay.addLayout(col, 1)
             synced = p.get("scope") == "synced"
             if synced:
-                tag = QLabel("sincronizado"); tag.setObjectName("cardSub"); tag.setToolTip("Vem da sua conta; gerencie pelo app do Claude"); lay.addWidget(tag)
+                tag = QLabel("sincronizado"); tag.setObjectName("cardSub"); tag.setToolTip("Vem da sua conta: dá para ligar e desligar aqui, mas não desinstalar"); lay.addWidget(tag)
             sw = Switch(); sw.setChecked(bool(p.get("enabled"))); sw.setToolTip("Ligado" if p.get("enabled") else "Desligado")
-            if synced: sw.setEnabled(False)
             sw.toggled.connect(lambda v, pid=p["id"]: self.toggle(pid, v)); lay.addWidget(sw)
             more = QToolButton(); more.setText("⋯"); more.setCursor(Qt.CursorShape.PointingHandCursor)
             more.setStyleSheet(f"QToolButton{{background:transparent;color:{render.MUTED};border:none;font-size:16px;padding:0 4px;}}QToolButton:hover{{color:{render.TEXT};}}QToolButton::menu-indicator{{image:none;}}")
