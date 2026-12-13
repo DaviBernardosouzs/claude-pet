@@ -49,6 +49,7 @@ class Pet(QWidget):
         self.asks: list = []                       # perguntas na fila: (mensagem, handle)
         self.askbox = AskBox(); self.askbox.answered.connect(self._ask_answered)
         self.bridge.ask.connect(self._ask_in); self.bridge.ask_cancelled.connect(self._ask_gone)
+        self.runner.permission.connect(self._ask_in_chat); self.runner.permission_gone.connect(self._ask_gone)
         self.anim = sprites.get("greeting")
         self.anim_clock = QElapsedTimer(); self.anim_clock.start()
         self.mode = "greeting"        # greeting | idle | walk | follow | chat | sleep | drag
@@ -169,6 +170,12 @@ class Pet(QWidget):
         if not self.askbox.isVisible():
             self._ask_next()
 
+    def _ask_in_chat(self, msg: dict, handle):
+        """Pedido de permissao do Claude que o chat do pet esta rodando: sempre mostra a caixa (nao ha terminal)."""
+        self.asks.append((msg, handle))
+        if not self.askbox.isVisible():
+            self._ask_next()
+
     def _ask_next(self):
         if not self.asks:
             self.set_mode("idle", "idle", 1000)
@@ -182,8 +189,10 @@ class Pet(QWidget):
 
     def _ask_answered(self, decision: str):
         if self.asks:
-            _, handle = self.asks.pop(0)
+            msg0, handle = self.asks.pop(0)
             handle.answer(decision)
+            if decision == "" and getattr(handle, "chat", False) and msg0.get("danger"):
+                self.open_terminal()                   # perigoso e veio do chat: continua no terminal, la voce decide
             if decision == "allow":
                 self.set_mode("claude", "happy", 1800); self.bubble.say("Autorizado ✓", 1800)
             elif decision == "deny":

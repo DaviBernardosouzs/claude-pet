@@ -18,6 +18,9 @@ class Settings:
     notify: bool = True          # notificacao do sistema: tarefa longa terminou / preciso de voce
     night_sleep: bool = True     # dorme depois de 30 s parado entre 22h e 6h
     affection: bool = True       # reage com carinho quando o mouse para em cima
+    model: str = ""              # alias ou nome completo do modelo; vazio = padrao do Claude Code
+    chrome: bool = True          # liga o Claude in Chrome nos chats do pet
+    perm_mode: str = ""           # "" | manual | acceptEdits | plan
     ask_box: bool = True         # caixa Sim/Nao no bichinho quando o Claude pede permissao
 
     @classmethod

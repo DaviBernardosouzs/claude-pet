@@ -12,8 +12,9 @@ def main():
     app = QApplication(sys.argv)
     app.setApplicationName("claude-pet")  # classe X11: o KWin Better Blur exclui por ela
     app.setQuitOnLastWindowClosed(False)
-    pet = Pet(cwd=os.getcwd())
+    pet = Pet(cwd=os.environ.get("CLAUDE_PET_CWD") or os.path.expanduser("~"))   # como o claude normal: parte da sua pasta pessoal
     pet.show()
+    app.aboutToQuit.connect(pet.runner.stop)      # nao deixa um claude orfao rodando
     sys.exit(app.exec())
 
 if __name__ == "__main__":

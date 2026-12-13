@@ -4,54 +4,124 @@ from PySide6.QtCore import QEvent, QObject, QProcess, QProcessEnvironment, QSize
 from PySide6.QtGui import QColor, QDesktopServices, QFont, QKeyEvent, QPainter
 from .settings import Settings
 from PySide6.QtWidgets import (QApplication, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton,
-                               QCheckBox, QComboBox, QGridLayout, QLineEdit, QListWidget, QScrollArea, QSlider, QListWidgetItem, QStackedWidget, QTextBrowser, QVBoxLayout, QWidget)
+                               QCheckBox, QComboBox, QGridLayout, QInputDialog, QMenu, QLineEdit, QListWidget, QScrollArea, QSlider, QListWidgetItem, QStackedWidget, QTextBrowser, QVBoxLayout, QWidget)
 
 from . import history, render, sprites
 from .hook import describe
 
+class RunnerAsk:
+    """Pedido de permissao de uma ferramenta, vindo do Claude que o chat esta rodando."""
+    chat = True
+
+    def __init__(self, runner, request_id: str, tool: str, tool_input: dict):
+        self.runner, self.id, self.tool, self.input, self.done = runner, request_id, tool, tool_input, False
+
+    def answer(self, decision: str):
+        if self.done:
+            return
+        self.done = True
+        if decision == "allow":
+            body = {"behavior": "allow", "updatedInput": self.input}
+        else:
+            msg = "O usuário recusou no claude-pet." if decision == "deny" else "Sem resposta do usuário no claude-pet."
+            body = {"behavior": "deny", "message": msg}
+        self.runner._reply(self.id, body)
+
 class ClaudeRunner(QObject):
+    """Mantem um `claude` vivo em modo stream-json: respostas em streaming, permissoes respondidas pelo pet,
+    troca de modelo, Claude in Chrome e retomada de sessoes antigas."""
     delta = Signal(str)
     tool = Signal(str)
     started = Signal()
     finished = Signal(bool)
+    permission = Signal(dict, object)      # resumo para a caixa Sim/Nao, RunnerAsk
+    permission_gone = Signal(str)
 
     def __init__(self, cwd: str):
         super().__init__()
         self.cwd = cwd
         self.session_id: str | None = None
+        self.model = ""                    # "" = padrao do Claude Code
+        self.chrome = False
+        self.mode = ""                     # "" | manual | acceptEdits | plan
         self._proc: QProcess | None = None
         self._buf = ""
+        self._err = ""
+        self._turn = False
         self._got_text = False
+        self._asks: dict[str, RunnerAsk] = {}
 
     @property
     def busy(self) -> bool:
-        return self._proc is not None
+        return self._turn
 
-    def reset(self):
-        self.cancel(); self.session_id = None
-
-    def ask(self, prompt: str):
-        if self.busy:
-            return
-        if not shutil.which("claude"):
-            self.delta.emit("`claude` não foi encontrado no PATH."); self.finished.emit(False); return
-        args = ["-p", prompt, "--output-format", "stream-json", "--verbose", "--include-partial-messages"]
+    # ---- processo
+    def _spawn(self):
+        args = ["--print", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+                "--include-partial-messages", "--permission-prompts", "host", "--permission-prompt-tool", "stdio"]
+        if self.model:
+            args += ["--model", self.model]
+        args += ["--chrome"] if self.chrome else ["--no-chrome"]
+        if self.mode:
+            args += ["--permission-mode", self.mode]
         if self.session_id:
             args += ["--resume", self.session_id]
-        self._buf, self._got_text = "", False
         p = self._proc = QProcess(self)
         p.setWorkingDirectory(self.cwd)
         env = QProcessEnvironment.systemEnvironment(); env.insert("CLAUDE_PET_CHILD", "1"); p.setProcessEnvironment(env)
         p.readyReadStandardOutput.connect(self._read)
-        p.finished.connect(self._done)
+        p.readyReadStandardError.connect(lambda: setattr(self, "_err", (self._err + bytes(p.readAllStandardError()).decode("utf-8", "replace"))[-600:]))
+        p.finished.connect(lambda code, _s, p=p: self._exited(p, code))
+        self._buf = ""; self._err = ""
         p.start("claude", args)
-        p.closeWriteChannel()
+        self._write({"type": "control_request", "request_id": "pet-init", "request": {"subtype": "initialize"}})
+
+    def _write(self, obj: dict):
+        if self._proc:
+            self._proc.write((json.dumps(obj, ensure_ascii=False) + "\n").encode())
+
+    def _reply(self, request_id: str, body: dict):
+        self._asks.pop(request_id, None)
+        self._write({"type": "control_response", "response": {"subtype": "success", "request_id": request_id, "response": body}})
+
+    def stop(self):
+        """Encerra o processo (a sessao continua no disco e pode ser retomada)."""
+        for a in list(self._asks.values()):
+            a.done = True; self.permission_gone.emit(a.id)
+        self._asks.clear()
+        p, self._proc = self._proc, None
+        if p:
+            p.finished.disconnect(); p.kill()
+        if self._turn:
+            self._turn = False; self.finished.emit(False)
+
+    def reset(self):
+        self.stop(); self.session_id = None
+
+    def restart_next(self):
+        """Mudou modelo/Chrome/modo: o processo atual e descartado e o proximo envio retoma a sessao."""
+        if not self._turn:
+            self.stop()
+
+    # ---- conversa
+    def ask(self, prompt: str):
+        if self._turn:
+            return
+        if not shutil.which("claude"):
+            self.delta.emit("`claude` não foi encontrado no PATH."); self.finished.emit(False); return
+        if self._proc is None:
+            self._spawn()
+        self._got_text = False; self._turn = True
+        self._write({"type": "user", "message": {"role": "user", "content": prompt}, "parent_tool_use_id": None})
         self.started.emit()
 
     def cancel(self):
-        if self._proc:
-            self._proc.kill()
+        if not self._turn:
+            return
+        self._write({"type": "control_request", "request_id": "pet-int", "request": {"subtype": "interrupt"}})
+        QTimer.singleShot(2500, lambda: self._turn and self.stop())      # se nao parar, mata
 
+    # ---- leitura
     def _read(self):
         self._buf += bytes(self._proc.readAllStandardOutput()).decode("utf-8", "replace")
         *lines, self._buf = self._buf.split("\n")
@@ -61,7 +131,7 @@ class ClaudeRunner(QObject):
             except ValueError:
                 continue
             t = ev.get("type")
-            if t == "system" and ev.get("session_id"):
+            if t == "system" and ev.get("subtype") == "init" and ev.get("session_id"):
                 self.session_id = ev["session_id"]
             elif t == "stream_event":
                 d = ev.get("event", {}).get("delta", {})
@@ -69,16 +139,46 @@ class ClaudeRunner(QObject):
                     self._got_text = True; self.delta.emit(d["text"])
             elif t == "assistant":
                 for blk in ev.get("message", {}).get("content", []):
-                    if blk.get("type") == "tool_use":
+                    if isinstance(blk, dict) and blk.get("type") == "tool_use":
                         self.tool.emit(describe(blk.get("name", ""), blk.get("input") or {}))
+            elif t == "control_request":
+                self._control(ev)
+            elif t == "control_cancel_request":
+                a = self._asks.pop(ev.get("request_id", ""), None)
+                if a:
+                    a.done = True; self.permission_gone.emit(a.id)
             elif t == "result":
                 self.session_id = ev.get("session_id", self.session_id)
                 if not self._got_text and ev.get("result"):
                     self.delta.emit(ev["result"])
+                self._turn = False
+                self.finished.emit(not ev.get("is_error", False))
 
-    def _done(self, code, _status):
+    def _control(self, ev: dict):
+        rq = ev.get("request", {})
+        rid = ev.get("request_id", "")
+        if rq.get("subtype") == "can_use_tool":
+            from .hook import ask_summary
+            tool, inp = rq.get("tool_name", ""), rq.get("input") or {}
+            q, detail, danger = ask_summary(tool, inp)
+            ask = RunnerAsk(self, rid, tool, inp); self._asks[rid] = ask
+            self.permission.emit({"question": q, "detail": detail, "danger": danger,
+                                  "cwd": history.os.path.basename(self.cwd.rstrip("/")), "id": rid}, ask)
+        else:
+            self._write({"type": "control_response", "response": {"subtype": "error", "request_id": rid, "error": "nao suportado pelo claude-pet"}})
+
+    def _exited(self, proc, code):
+        if proc is not self._proc:
+            return
         self._proc = None
-        self.finished.emit(code == 0)
+        for a in list(self._asks.values()):
+            a.done = True; self.permission_gone.emit(a.id)
+        self._asks.clear()
+        if self._turn:
+            self._turn = False
+            if self._err.strip():
+                self.delta.emit("\n\n⚠ " + self._err.strip().splitlines()[-1])
+            self.finished.emit(False)
 
 class Composer(QPlainTextEdit):
     submit = Signal()
@@ -130,6 +230,9 @@ QSlider::sub-page:horizontal {{ background:{render.ACCENT}; border-radius:2px; }
 QSlider::handle:horizontal {{ background:#fff; width:14px; height:14px; margin:-5px 0; border-radius:7px; }}
 QComboBox {{ background:{render.PANEL}; color:{render.TEXT}; border:1px solid {render.BORDER}; border-radius:10px; padding:5px 10px; font-family:Inter; font-size:12px; }}
 QComboBox QAbstractItemView {{ background:{render.PANEL}; color:{render.TEXT}; selection-background-color:{render.ACCENT}; border:1px solid {render.BORDER}; }}
+QPushButton#mchip {{ background:transparent; color:{render.MUTED}; border:1px solid {render.BORDER}; border-radius:10px; padding:3px 10px; font-family:Inter; font-size:11px; }}
+QPushButton#mchip:hover {{ color:{render.TEXT}; border-color:{render.MUTED}; }}
+QPushButton#mchip[on="true"] {{ color:{render.ACCENT}; border-color:{render.ACCENT}; }}
 QFrame#composer {{ background:{render.PANEL}; border:1px solid {render.BORDER}; border-radius:16px; }}
 QPlainTextEdit {{ background:transparent; border:none; color:{render.TEXT}; font-family:Inter; font-size:13px; }}
 QPushButton#send {{ background:{render.ACCENT}; color:#fff; border:none; border-radius:15px; font-size:15px; font-weight:700; }}
@@ -467,13 +570,23 @@ class ChatWindow(QWidget):
         self.history.custom.changed.connect(self.settings_changed)
         self.stack = QStackedWidget(); self.stack.addWidget(self.view); self.stack.addWidget(self.history)
         lay.addLayout(head); lay.addWidget(self.stack, 1)
-        self.composer_wrap = QWidget(); wrap = QHBoxLayout(self.composer_wrap); wrap.setContentsMargins(14, 8, 14, 14); wrap.addWidget(box)
+        self.composer_wrap = QWidget(); wrap = QVBoxLayout(self.composer_wrap); wrap.setContentsMargins(14, 6, 14, 14); wrap.setSpacing(6)
+        self.model_b = QPushButton(); self.chrome_b = QPushButton("Chrome"); self.mode_b = QPushButton()
+        for b in (self.model_b, self.chrome_b, self.mode_b):
+            b.setObjectName("mchip"); b.setCursor(Qt.CursorShape.PointingHandCursor)
+        chips = QHBoxLayout(); chips.setSpacing(6)
+        for b in (self.model_b, self.chrome_b, self.mode_b):
+            chips.addWidget(b)
+        chips.addStretch()
+        wrap.addLayout(chips); wrap.addWidget(box)
         lay.addWidget(self.composer_wrap)
         self._collapsed = False; self._big = False
         self._was_active = False       # so minimiza ao perder o foco depois de ter tido
         self._size_n = (440, 600); self._size_big = (720, 840); self._size_min = (440, 54)
 
         new_b.clicked.connect(self.new_chat); term_b.clicked.connect(self.expand_terminal); close_b.clicked.connect(self.hide)
+        self.model_b.clicked.connect(self._model_menu); self.mode_b.clicked.connect(self._mode_menu); self.chrome_b.clicked.connect(self._toggle_chrome)
+        self._apply_to_runner()
         self.hist_b.clicked.connect(self.toggle_history)
         self.history.open_session.connect(self.open_session); self.history.new_chat_in.connect(self.new_chat_in)
         self.history.open_memory.connect(self.open_memory); self.history.open_terminal.connect(self.terminal_in)
@@ -487,6 +600,52 @@ class ChatWindow(QWidget):
         self._first = True
         self._label()
         self._render()
+
+    # ---- modelo, Claude in Chrome e modo de permissao do chat
+    MODELS = [("", "Padrão do Claude Code"), ("fable", "Fable"), ("opus", "Opus"), ("sonnet", "Sonnet"), ("haiku", "Haiku")]
+    MODES = [("", "Padrão do Claude Code"), ("manual", "Perguntar sempre"), ("acceptEdits", "Aceitar edições"), ("plan", "Só planejar")]
+
+    def _apply_to_runner(self):
+        st, r = self.settings, self.runner
+        r.model, r.chrome, r.mode = st.model, st.chrome, st.perm_mode
+        names = dict(self.MODELS)
+        self.model_b.setText("Modelo: " + (names.get(st.model) or st.model) + " ▾")
+        self.mode_b.setText("Modo: " + dict(self.MODES).get(st.perm_mode, st.perm_mode) + " ▾")
+        self.chrome_b.setText("● Chrome" if st.chrome else "○ Chrome")
+        self.chrome_b.setProperty("on", "true" if st.chrome else "false"); self.chrome_b.style().unpolish(self.chrome_b); self.chrome_b.style().polish(self.chrome_b)
+        self.chrome_b.setToolTip("Claude in Chrome ligado: ele pode abrir e pesquisar em abas do seu Chrome" if st.chrome else "Claude in Chrome desligado")
+
+    def _changed_runtime(self):
+        self.settings.save(); self._apply_to_runner(); self.runner.restart_next()
+        self.history.custom.sync()
+
+    def _model_menu(self):
+        m = QMenu(self)
+        for val, label in self.MODELS:
+            a = m.addAction(label); a.setCheckable(True); a.setChecked(self.settings.model == val)
+            a.triggered.connect(lambda _=False, v=val: self._set_model(v))
+        custom = self.settings.model not in dict(self.MODELS)
+        o = m.addAction("Outro modelo…" + (f" ({self.settings.model})" if custom else "")); o.setCheckable(True); o.setChecked(custom)
+        o.triggered.connect(self._custom_model)
+        m.exec(self.model_b.mapToGlobal(self.model_b.rect().topLeft() - self.model_b.rect().bottomLeft() * 0))
+
+    def _set_model(self, v: str):
+        self.settings.model = v; self._changed_runtime()
+
+    def _custom_model(self):
+        txt, ok = QInputDialog.getText(self, "Modelo", "Nome completo do modelo:", text=self.settings.model)
+        if ok:
+            self._set_model(txt.strip())
+
+    def _mode_menu(self):
+        m = QMenu(self)
+        for val, label in self.MODES:
+            a = m.addAction(label); a.setCheckable(True); a.setChecked(self.settings.perm_mode == val)
+            a.triggered.connect(lambda _=False, v=val: (setattr(self.settings, "perm_mode", v), self._changed_runtime()))
+        m.exec(self.mode_b.mapToGlobal(self.mode_b.rect().topLeft()))
+
+    def _toggle_chrome(self):
+        self.settings.chrome = not self.settings.chrome; self._changed_runtime()
 
     # ---- chats, projetos e memorias do Claude Code
     def toggle_history(self):
@@ -510,16 +669,17 @@ class ChatWindow(QWidget):
         self.sub.setText(f"{proj} · {st}" if st else proj)
 
     def open_session(self, project, session):
-        self.runner.cancel()
+        self.runner.stop()
         self.runner.cwd = project.cwd; self.runner.session_id = session.id
         self.messages = history.load_messages(session.path)
         self.status = ""; self._enter_chat(); self._label(); self._render(); self.input.setFocus()
 
     def terminal_in(self, project):
+        self.runner.stop()
         self.runner.cwd = project.cwd; self.runner.session_id = None; self._label(); self.expand_terminal.emit()
 
     def new_chat_in(self, project):
-        self.runner.cancel()
+        self.runner.stop()
         self.runner.cwd = project.cwd; self.runner.session_id = None
         self.messages.clear(); self.status = ""; self._enter_chat(); self._label(); self._render(); self.input.setFocus()
 

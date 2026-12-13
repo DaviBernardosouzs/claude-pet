@@ -37,6 +37,11 @@ def describe(tool: str, inp: dict) -> str:
         return "Pesquisando na web"
     if tool in ("Task", "Agent"):
         return "Chamando um ajudante"
+    if tool.startswith("mcp__"):
+        parts = tool.split("__")
+        who = "Chrome" if "chrome" in parts[1] else parts[1]
+        detail = inp.get("url") or inp.get("query") or inp.get("text") or inp.get("action") or ""
+        return f"{who}: {parts[-1]}" + (f" {short(str(detail), 26)}" if detail else "")
     return short(tool)
 
 TEST_WORDS = ("npm test", "npm run test", "pnpm test", "yarn test", "vitest", "jest", "pytest", "go test", "cargo test",
@@ -76,7 +81,10 @@ def ask_summary(tool: str, inp: dict):
     if tool == "WebSearch": return "Pesquisar na web?", short(str(inp.get("query", "")), 100), False
     if tool in ("Task", "Agent"): return "Chamar um ajudante?", short(str(inp.get("description", "")), 100), False
     if tool.startswith("mcp__"):
-        _, srv, *rest = tool.split("__"); return f"Usar {srv}: {'__'.join(rest)}?", "", False
+        _, srv, *rest = tool.split("__")
+        who = "o Chrome" if "chrome" in srv else srv
+        det = inp.get("url") or inp.get("query") or inp.get("text") or inp.get("action") or ""
+        return f"Usar {who}: {'__'.join(rest)}?", short(str(det), 100), False
     return f"Permitir {short(tool, 30)}?", "", False
 
 def ask_pet(msg: dict) -> str:

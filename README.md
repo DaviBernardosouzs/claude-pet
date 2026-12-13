@@ -9,6 +9,20 @@ uv run claude-pet
 ```
 No Wayland (KDE) roda via XWayland (`QT_QPA_PLATFORM=xcb`) para poder se posicionar livremente.
 
+## O chat é um Claude Code de verdade
+O chat do pet roda o seu `claude` em modo `stream-json` (um processo vivo por conversa), então ele enxerga o seu PC como o
+Claude normal: lê, procura, edita e roda comandos, parte da sua pasta pessoal (`~`) ou da pasta do projeto escolhido, e usa os
+seus `CLAUDE.md`, hooks, skills, MCPs e o cérebro do Obsidian.
+- **Permissões:** o que o Claude Code perguntaria no terminal aparece na **caixa Sim/Não do bichinho** (`--permission-prompt-tool stdio`),
+  com a pergunta resumida e o comando real. As suas regras de auto-aprovação continuam valendo (o que elas liberam nem pergunta).
+  Comandos perigosos não têm Sim: o botão abre o terminal na mesma sessão.
+- **Claude in Chrome:** a bolinha `● Chrome` liga/desliga (`--chrome`). Ex.: «pesquise X no Google pelo Chrome». Cada ação do navegador
+  (criar aba, navegar para tal endereço, ler a página) passa pela caixa Sim/Não. O Claude só controla as abas que ele mesmo abre.
+- **Modelo:** `Modelo: Padrão ▾` troca entre Padrão do Claude Code, Fable, Opus, Sonnet, Haiku ou um nome completo. A conversa é
+  retomada no modelo novo no próximo envio.
+- **Modo:** `Modo: … ▾` escolhe Padrão do Claude Code, Perguntar sempre, Aceitar edições ou Só planejar.
+- Tudo fica salvo em `~/.config/claude-pet/settings.json`.
+
 ## Chats, projetos e memórias do Claude Code
 O botão `☰` do chat abre o que você já tem no Claude Code (lê `~/.claude/projects/`, somente leitura):
 - **Recentes:** todos os chats de todos os projetos, agrupados por Hoje, Ontem, Esta semana, Este mês e depois um bloco por mês (Novembro de 2026…); cada dia cai em um só bloco.
