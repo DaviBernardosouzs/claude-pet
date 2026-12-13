@@ -65,6 +65,7 @@ class Pet(QWidget):
         self.chat.history.tasks_panel.sched.fire.connect(self._schedule_fired)
         self.tasks.permission.connect(self._ask_in_chat); self.tasks.permission_gone.connect(self._ask_gone)
         self.tasks.changed.connect(self._tasks_changed); self.tasks.done.connect(self._task_done)
+        bg = self.chat.history.tasks_panel.bg; bg.needs_you.connect(self._bg_needs_you); bg.watch(); bg.poll()
         self.anim = sprites.get("greeting")
         self.anim_clock = QElapsedTimer(); self.anim_clock.start()
         self.mode = "greeting"        # greeting | idle | walk | follow | chat | sleep | drag
@@ -305,6 +306,13 @@ class Pet(QWidget):
         if was_first:
             self.askbox.tick.stop(); self.askbox.hide()
             self._ask_next()
+
+    def _bg_needs_you(self, sess: dict):
+        """Um agente de fundo travou esperando voce (ex.: permissao): avisa mesmo com o chat fechado."""
+        from .bgagents import waiting_label
+        name = sess.get("name") or sess.get("id", "agente")
+        self.set_mode("claude", "alert", 120000); self.bubble.say(f"O agente «{name}» está {waiting_label(sess)}", 40000)
+        self._notify("Agente de fundo esperando você", f"{name}: {waiting_label(sess)}. Abra Agentes > Responder no terminal.")
 
     def _notify(self, title: str, message: str):
         """Aviso na area de notificacoes, so se o chat do pet nao estiver na sua frente."""

@@ -192,6 +192,9 @@ class ClaudeRunner(QObject):
                 if self.session_id:
                     from .sessions import make_visible
                     make_visible(self.session_id)          # a conversa entra no historico normal do Claude
+                    from . import sessions
+                    if sessions.broken:
+                        self.delta.emit("\n\n> ⚠ O Claude Code mudou o formato das sessões: esta conversa pode não aparecer no histórico dele. Rode `claude-pet doctor`."); sessions.broken = False
                 self.finished.emit(not ev.get("is_error", False))
 
     def _read_usage(self, ev: dict):

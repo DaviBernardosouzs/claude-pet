@@ -111,3 +111,13 @@ def test_install_hooks_works_without_dot_claude_folder(tmp_path, monkeypatch):
     monkeypatch.setattr(install, "SETTINGS", tmp_path / "novo" / ".claude" / "settings.json")
     install.install(); assert install.hooks_installed()
     install.uninstall(); assert not install.hooks_installed()
+
+def test_make_visible_handles_spaced_format_and_flags_unknown_format(tmp_path):
+    from claude_pet import sessions
+    d = tmp_path / "-p"; d.mkdir()
+    (d / "a.jsonl").write_text('{"entrypoint": "sdk-cli","n":1}\n'); assert sessions.make_visible("a", str(tmp_path)) == 1 and not sessions.broken
+    assert b'"cli"' in (d / "a.jsonl").read_bytes() and sessions.check_recent(str(tmp_path)) == ""
+    (d / "b.jsonl").write_text('{"entrypoint" :  "sdk-cli"}\n')                         # formato novo que nao conhecemos
+    assert sessions.make_visible("b", str(tmp_path)) == 0 and sessions.broken
+    assert "não reconhecem" in sessions.check_recent(str(tmp_path)) or "não reconhece" in sessions.check_recent(str(tmp_path))
+    sessions.broken = False

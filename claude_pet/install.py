@@ -101,6 +101,9 @@ def doctor():
     from .computer import available as pc_available
     pc_ok, pc_why = pc_available()
     print(f"{ok(pc_ok)} Controle do PC (opcional, botão «🖱 PC» no chat)" + ("" if pc_ok else f"    -> {pc_why}"))
+    from . import plat, sessions
+    warn = sessions.check_recent()
+    print(f"{ok(not warn)} Conversas do pet aparecem no histórico do Claude" + (f"\n    {warn}" if warn else ""))
     from . import plat
     sess = plat.name() if not plat.IS_LINUX else os.environ.get("XDG_SESSION_TYPE", "?")
     print(f"  sessão gráfica: {sess}" + (" (o pet roda via XWayland)" if sess == "wayland" else ""))

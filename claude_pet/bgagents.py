@@ -48,8 +48,17 @@ def is_trusted(cwd: str) -> bool:
     t = trusted_dirs()
     return cwd in t or (git_root(cwd) in t if git_root(cwd) else False)
 
+def blocked_now(sessions: list) -> dict:
+    """Agentes de fundo parados esperando voce: {id: sessao}. `claude agents --json` marca status=waiting e state=blocked."""
+    return {s["id"]: s for s in sessions if s.get("kind") != "interactive" and s.get("id") and (s.get("state") == "blocked" or s.get("status") == "waiting")}
+
+def waiting_label(s: dict) -> str:
+    w = str(s.get("waitingFor") or "")
+    return {"permission prompt": "pedindo permissão"}.get(w, w or "esperando você")
+
 class BgService(QObject):
     changed = Signal()
+    needs_you = Signal(dict)         # um agente de fundo passou a esperar por voce (emitido uma vez por espera)
 
     def __init__(self):
         super().__init__()
@@ -57,6 +66,8 @@ class BgService(QObject):
         self.error = ""
         self._busy = False
         self.timer = QTimer(self, interval=4000); self.timer.timeout.connect(self.poll)
+        self.watcher = QTimer(self, interval=20000); self.watcher.timeout.connect(self.poll)      # vigia leve, mesmo com o painel fechado
+        self._blocked: set = set()
 
     def start_polling(self):
         if not self.timer.isActive():
@@ -64,6 +75,11 @@ class BgService(QObject):
 
     def stop_polling(self):
         self.timer.stop()
+
+    def watch(self):
+        """Liga o vigia: confere de tempos em tempos (sem gastar tokens) se algum agente de fundo travou esperando permissao."""
+        if not self.watcher.isActive():
+            self.watcher.start()
 
     def _run(self, args, done, cwd=None):
         p = QProcess(self)
@@ -92,6 +108,11 @@ class BgService(QObject):
                     self.error = "resposta inválida de `claude agents`"
             else:
                 self.error = (err or out).strip()[:160]
+            now = blocked_now(self.sessions)
+            for sid, s in now.items():
+                if sid not in self._blocked:
+                    self.needs_you.emit(s)
+            self._blocked = set(now)
             self.changed.emit()
         self._run(["agents", "--json", "--all"], got)
 

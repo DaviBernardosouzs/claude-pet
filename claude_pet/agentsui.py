@@ -5,7 +5,7 @@ from PySide6.QtWidgets import (QFrame, QHBoxLayout, QSizePolicy, QLabel, QLineEd
                                QTextBrowser, QToolButton, QVBoxLayout, QWidget)
 
 from . import render
-from .bgagents import BgService, is_trusted
+from .bgagents import BgService, is_trusted, waiting_label
 from .schedules import DAYS, KINDS, Scheduler, describe, next_occurrence, valid_time, when_text
 from .tasks import Task, TaskManager, templates
 from .ui import Select, Switch, menu
@@ -241,14 +241,14 @@ class AgentsPanel(QWidget):
             r.clicked.connect(lambda t=t: self.open_task.emit(t)); self.bl.addWidget(r)
         for s in sess:
             kind = s.get("kind"); st = s.get("status", "")
-            lbl = {"busy": "trabalhando", "idle": "parado", "waiting": "esperando você"}.get(st, st)
+            lbl = {"busy": "trabalhando", "idle": "parado", "waiting": waiting_label(s)}.get(st, st)
             col = {"busy": "#d97757", "waiting": "#e5b94e"}.get(st, "#6fbf73" if kind == "interactive" else "#9c9a92")
             where = "terminal" if kind == "interactive" else "segundo plano"
             sub = f"{os.path.basename(s.get('cwd', '').rstrip('/')) or s.get('cwd', '')} · {where} · {lbl} · há {ago(s.get('startedAt', 0))}"
             acts = []
             if kind != "interactive":
                 sid = s.get("id", "")
-                acts = [("Ver log", lambda sid=sid: self.show_log(sid)), ("Abrir no terminal", lambda sid=sid: self.bg.attach_in_terminal(sid)), ("-", None),
+                acts = [("Responder no terminal" if st == "waiting" else "Abrir no terminal", lambda sid=sid: self.bg.attach_in_terminal(sid)), ("Ver log", lambda sid=sid: self.show_log(sid)), ("-", None),
                         ("Parar", lambda sid=sid: self.bg.stop(sid)), ("Remover", lambda sid=sid: self.bg.remove(sid))]
             self.bl.addWidget(AgentRow("●" if st == "busy" else "○", col, s.get("name") or s.get("id", "agente"), sub, actions=acts))
         if not running and not sess:

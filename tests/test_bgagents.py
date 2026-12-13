@@ -29,3 +29,26 @@ def test_clean_log_turns_cursor_moves_into_lines():
     out = clean_log(raw).splitlines()
     assert any("Claude Code" in l for l in out) and any(l.strip() == "❯ Responda apenas: pronto" for l in out)
     assert out[-1] == "pronto" and not any("────" in l for l in out)
+
+def test_blocked_now_detects_only_background_agents_waiting():
+    from claude_pet.bgagents import blocked_now, waiting_label
+    sess = [{"id": "a1", "kind": "background", "status": "waiting", "waitingFor": "permission prompt", "state": "blocked"},
+            {"id": "b2", "kind": "background", "status": "busy"},
+            {"id": "c3", "kind": "interactive", "status": "waiting", "state": "blocked"},          # sessao do terminal: nao e do pet
+            {"kind": "background", "status": "waiting"}]                                           # sem id
+    assert list(blocked_now(sess)) == ["a1"] and waiting_label(sess[0]) == "pedindo permissão"
+
+def test_needs_you_emitted_once_per_wait(monkeypatch):
+    import json
+    from PySide6.QtWidgets import QApplication
+    QApplication.instance() or QApplication([])
+    from claude_pet.bgagents import BgService
+    svc = BgService(); got = []; svc.needs_you.connect(got.append)
+    waiting = [{"id": "a1", "kind": "background", "status": "waiting", "state": "blocked"}]
+    def fake_run(args, done, cwd=None): done(True, json.dumps(fake_run.data), "")
+    monkeypatch.setattr(svc, "_run", fake_run)
+    fake_run.data = waiting; svc.poll(); svc.poll()
+    assert len(got) == 1                                                                           # nao repete a cada consulta
+    fake_run.data = [{"id": "a1", "kind": "background", "status": "busy"}]; svc.poll()
+    fake_run.data = waiting; svc.poll()
+    assert len(got) == 2                                                                           # voltou a travar: avisa de novo
