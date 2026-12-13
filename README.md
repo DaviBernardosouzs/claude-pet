@@ -61,9 +61,17 @@ qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect better_blur_dx
 qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect better_blur_dx
 ```
 
+## Personalizar
+No chat, `☰` > aba **Personalizar** (prévia ao vivo; as escolhas ficam em `~/.config/claude-pet/settings.json`):
+- **Acessório:** nenhum, chapéu de mago (com varinha), gorro de dormir ou café (caneca com vapor).
+- **Cor:** laranja (Claude), rosa, azul, verde, roxo ou grafite.
+- **Tamanho:** 2× a 5×.
+- **Comportamento:** andar pela tela, seguir o cursor, reagir ao Claude Code, minimizar o chat ao clicar fora, sombra no chão e quanto tempo parado até dormir.
+- Se você soltar o bichinho no alto da tela, ele desce de **paraquedas**.
+
 ## Animações
 O mascote é desenhado em grade de pixels, sem contorno preto, em `tools/build_sprites.py`.
-`python3 tools/build_sprites.py` gera `assets/anim/*.json` (quadros + linha do tempo).
+`python3 tools/build_sprites.py` gera `assets/anim/<acessório>/*.json` (quadros + linha do tempo), uma pasta por acessório.
 Estados: `idle`, `idle-breathe`, `idle-look-around`, `walking`, `greeting`, `waiting-for-you`,
 `done`, `error`, `thinking` (balão), `typing` (notebook), `reading` e `asleep` (deitado sob o livro).
 `tools/trace.py` traça uma imagem de pixel art ampliada para uma grade limpa.

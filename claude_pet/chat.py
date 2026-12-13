@@ -1,11 +1,12 @@
 """Chat no estilo do Claude: roda `claude -p` em streaming e renderiza markdown."""
 import json, shutil
 from PySide6.QtCore import QEvent, QObject, QProcess, QProcessEnvironment, QSize, QTimer, QUrl, Qt, Signal
-from PySide6.QtGui import QDesktopServices, QFont, QKeyEvent
+from PySide6.QtGui import QColor, QDesktopServices, QFont, QKeyEvent, QPainter
+from .settings import Settings
 from PySide6.QtWidgets import (QApplication, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton,
-                               QLineEdit, QListWidget, QListWidgetItem, QStackedWidget, QTextBrowser, QVBoxLayout, QWidget)
+                               QCheckBox, QComboBox, QGridLayout, QLineEdit, QListWidget, QScrollArea, QSlider, QListWidgetItem, QStackedWidget, QTextBrowser, QVBoxLayout, QWidget)
 
-from . import history, render
+from . import history, render, sprites
 from .hook import describe
 
 class ClaudeRunner(QObject):
@@ -117,6 +118,18 @@ QPushButton#ghost {{ background:transparent; color:{render.SOFT}; border:1px sol
 QPushButton#ghost:hover {{ border-color:{render.ACCENT}; color:{render.TEXT}; }}
 QPushButton#back {{ background:transparent; color:{render.MUTED}; border:none; text-align:left; padding:2px 0; font-family:Inter; font-size:12px; }}
 QPushButton#back:hover {{ color:{render.TEXT}; }}
+QLabel#sect {{ color:{render.MUTED}; font-family:Inter; font-size:10px; font-weight:700; letter-spacing:1px; }}
+QPushButton#chip {{ background:{render.PANEL}; color:{render.SOFT}; border:1px solid {render.BORDER}; border-radius:10px; padding:7px 12px; font-family:Inter; font-size:12px; }}
+QPushButton#chip:hover {{ border-color:{render.ACCENT}; }}
+QPushButton#chip:checked {{ background:#3a2a24; border-color:{render.ACCENT}; color:{render.TEXT}; }}
+QCheckBox {{ color:{render.SOFT}; font-family:Inter; font-size:12px; spacing:10px; padding:3px 0; }}
+QCheckBox::indicator {{ width:34px; height:20px; border-radius:10px; background:#4a4945; }}
+QCheckBox::indicator:checked {{ background:{render.ACCENT}; }}
+QSlider::groove:horizontal {{ height:4px; background:#4a4945; border-radius:2px; }}
+QSlider::sub-page:horizontal {{ background:{render.ACCENT}; border-radius:2px; }}
+QSlider::handle:horizontal {{ background:#fff; width:14px; height:14px; margin:-5px 0; border-radius:7px; }}
+QComboBox {{ background:{render.PANEL}; color:{render.TEXT}; border:1px solid {render.BORDER}; border-radius:10px; padding:5px 10px; font-family:Inter; font-size:12px; }}
+QComboBox QAbstractItemView {{ background:{render.PANEL}; color:{render.TEXT}; selection-background-color:{render.ACCENT}; border:1px solid {render.BORDER}; }}
 QFrame#composer {{ background:{render.PANEL}; border:1px solid {render.BORDER}; border-radius:16px; }}
 QPlainTextEdit {{ background:transparent; border:none; color:{render.TEXT}; font-family:Inter; font-size:13px; }}
 QPushButton#send {{ background:{render.ACCENT}; color:#fff; border:none; border-radius:15px; font-size:15px; font-weight:700; }}
@@ -147,6 +160,92 @@ def _card(title: str, sub: str, name: str, chevron: bool = True) -> QWidget:
 
 MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"]
 
+class Preview(QWidget):
+    """Previa ao vivo do bichinho com as escolhas atuais."""
+    def __init__(self):
+        super().__init__()
+        self.setFixedHeight(132); self.t = 0; self.pose = "idle"
+        QTimer(self, interval=50, timeout=self._tick).start()
+
+    def _tick(self):
+        self.t += 50; self.update()
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setPen(Qt.PenStyle.NoPen); p.setBrush(QColor(render.PANEL)); p.drawRoundedRect(self.rect().adjusted(0, 0, -1, -1), 16, 16)
+        a = sprites.get(self.pose); sc = 2.9
+        p.save(); p.translate((self.width() - a.w * sc) / 2, self.height() - a.h * sc + 2); a.paint(p, self.t, sc); p.restore()
+
+class CustomizePanel(QScrollArea):
+    changed = Signal()
+
+    def __init__(self, st: Settings):
+        super().__init__()
+        self.st = st
+        self.setWidgetResizable(True); self.setFrameShape(QScrollArea.Shape.NoFrame)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        inner = QWidget(); inner.setObjectName("inner"); self.setWidget(inner)
+        self.setStyleSheet(f"QScrollArea{{background:{render.BG};border:none;}} QWidget#inner{{background:{render.BG};}}")
+        self.preview = Preview()
+        lay = QVBoxLayout(inner); lay.setContentsMargins(2, 6, 8, 10); lay.setSpacing(8)
+        lay.addWidget(self.preview)
+        sect = lambda t: (lambda l: (l.setObjectName("sect"), l)[1])(QLabel(t.upper()))
+
+        lay.addWidget(sect("Acessório"))
+        grid = QGridLayout(); grid.setSpacing(6); self.acc_b = {}
+        for i, (key, label) in enumerate(sprites.ACCESSORIES.items()):
+            b = QPushButton(label); b.setObjectName("chip"); b.setCheckable(True); b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.clicked.connect(lambda _=False, k=key: self._set("accessory", k)); self.acc_b[key] = b; grid.addWidget(b, i // 2, i % 2)
+        lay.addLayout(grid)
+
+        lay.addWidget(sect("Cor"))
+        row = QHBoxLayout(); row.setSpacing(8); self.col_b = {}
+        for key, (label, pal) in sprites.THEMES.items():
+            b = QPushButton(); b.setCheckable(True); b.setFixedSize(30, 30); b.setToolTip(label); b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.setStyleSheet(f"QPushButton{{background:{pal[1]};border:2px solid transparent;border-radius:15px;}}QPushButton:checked{{border:2px solid #fff;}}QPushButton:hover{{border:2px solid {render.MUTED};}}")
+            b.clicked.connect(lambda _=False, k=key: self._set("theme", k)); self.col_b[key] = b; row.addWidget(b)
+        row.addStretch(); lay.addLayout(row)
+
+        lay.addWidget(sect("Tamanho"))
+        row = QHBoxLayout(); self.size = QSlider(Qt.Orientation.Horizontal); self.size.setRange(2, 5); self.size.setPageStep(1)
+        self.size_l = QLabel(); self.size_l.setObjectName("cardSub"); self.size_l.setFixedWidth(40)
+        row.addWidget(self.size, 1); row.addWidget(self.size_l); lay.addLayout(row)
+        self.size.valueChanged.connect(lambda v: self._set("scale", v))
+
+        lay.addWidget(sect("Comportamento"))
+        self.chk = {}
+        for key, label in (("walk", "Andar pela tela"), ("follow", "Seguir o cursor do mouse"),
+                           ("react", "Reagir ao Claude Code (animações e balão)"),
+                           ("auto_minimize", "Minimizar o chat ao clicar fora"), ("shadow", "Sombra no chão")):
+            c = QCheckBox(label); c.setCursor(Qt.CursorShape.PointingHandCursor)
+            c.toggled.connect(lambda v, k=key: self._set(k, bool(v))); self.chk[key] = c; lay.addWidget(c)
+        row = QHBoxLayout(); lb = QLabel("Dormir depois de ficar parado"); lb.setObjectName("cardSub")
+        self.sleep = QComboBox()
+        for m, t in ((1, "1 minuto"), (2, "2 minutos"), (5, "5 minutos"), (10, "10 minutos"), (0, "Nunca")):
+            self.sleep.addItem(t, m)
+        self.sleep.currentIndexChanged.connect(lambda _: self._set("sleep_min", self.sleep.currentData()))
+        row.addWidget(lb, 1); row.addWidget(self.sleep); lay.addLayout(row)
+        lay.addStretch()
+        self.sync()
+
+    def sync(self):
+        self._lock = True
+        st = self.st
+        for k, b in self.acc_b.items(): b.setChecked(k == st.accessory)
+        for k, b in self.col_b.items(): b.setChecked(k == st.theme)
+        self.size.setValue(st.scale); self.size_l.setText(f"{st.scale}×")
+        for k, c in self.chk.items(): c.setChecked(getattr(st, k))
+        self.sleep.setCurrentIndex(max(0, self.sleep.findData(st.sleep_min)))
+        self._lock = False
+
+    def _set(self, key, value):
+        if getattr(self, "_lock", False):
+            return
+        setattr(self.st, key, value); self.st.save()
+        sprites.configure(self.st.accessory, self.st.theme, self.st.shadow)
+        self.sync(); self.changed.emit()
+
 def _bucket(ts: float) -> str:
     """Hoje | Ontem | Esta semana | Este mês | <Mês de AAAA>. Cada dia cai em um só grupo."""
     import datetime as dt
@@ -163,16 +262,17 @@ class HistoryPanel(QWidget):
     open_memory = Signal(str, str)          # titulo, caminho
     open_terminal = Signal(object)          # projeto
 
-    def __init__(self):
+    def __init__(self, settings: Settings):
         super().__init__()
         self.projects: list = []
         self.mem_filter = None
+        self.custom = CustomizePanel(settings)
         self.mode = "recent"                # recent | projects | memory
         self.current = None                 # projeto aberto na aba Projetos
         self.search = QLineEdit(); self.search.setObjectName("search"); self.search.setPlaceholderText("Buscar…")
         self.tabs = {}
         tabs = QHBoxLayout()
-        for key, label in (("recent", "Recentes"), ("projects", "Projetos"), ("memory", "Memória")):
+        for key, label in (("recent", "Recentes"), ("projects", "Projetos"), ("memory", "Memória"), ("custom", "Personalizar")):
             b = QPushButton(label); b.setObjectName("tab"); b.setCheckable(True); b.setCursor(Qt.CursorShape.PointingHandCursor)
             b.clicked.connect(lambda _=False, k=key: self.set_mode(k)); self.tabs[key] = b; tabs.addWidget(b)
         tabs.addStretch()
@@ -198,7 +298,7 @@ class HistoryPanel(QWidget):
         self.d_new.clicked.connect(lambda: self.new_chat_in.emit(self.current))
         self.d_mem.clicked.connect(self._project_memory)
         self.d_term.clicked.connect(lambda: self.open_terminal.emit(self.current))
-        lay.addWidget(self.search); lay.addLayout(tabs); lay.addWidget(self.back_b); lay.addWidget(self.detail); lay.addWidget(self.list, 1)
+        lay.addWidget(self.search); lay.addLayout(tabs); lay.addWidget(self.back_b); lay.addWidget(self.detail); lay.addWidget(self.list, 1); lay.addWidget(self.custom, 1)
         self.search.textChanged.connect(self.populate); self.list.itemClicked.connect(self._clicked)
 
     def set_mode(self, mode: str):
@@ -254,6 +354,10 @@ class HistoryPanel(QWidget):
         q = self.search.text().strip().lower()
         for k, b in self.tabs.items():
             b.setChecked(k == self.mode)
+        is_custom = self.mode == "custom"
+        self.custom.setVisible(is_custom); self.list.setVisible(not is_custom); self.search.setVisible(not is_custom)
+        if is_custom:
+            self.detail.hide(); self.back_b.hide(); self.custom.sync(); return
         self.list.clear()
         in_detail = self.mode == "projects" and self.current is not None
         self.detail.setVisible(in_detail); self.back_b.setVisible(in_detail or (self.mode == "memory" and self.mem_filter is not None))
@@ -310,7 +414,9 @@ class ChatWindow(QWidget):
     expand_terminal = Signal()
     typing_changed = Signal(str)  # "thinking" | "typing" | "idle" | "error"
 
-    def __init__(self, runner: ClaudeRunner):
+    settings_changed = Signal()
+
+    def __init__(self, runner: ClaudeRunner, settings: Settings | None = None):
         super().__init__(None, Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint)
         self.setObjectName("root")
         self.runner = runner
@@ -352,14 +458,15 @@ class ChatWindow(QWidget):
         self.send_b.setCursor(Qt.CursorShape.PointingHandCursor); self.send_b.setEnabled(False)
         row = QHBoxLayout(box); row.setContentsMargins(14, 6, 8, 6); row.addWidget(self.input, 1); row.addWidget(self.send_b, 0, Qt.AlignmentFlag.AlignBottom)
         lay = QVBoxLayout(self); lay.setContentsMargins(0, 0, 0, 0); lay.setSpacing(0)
-        self.history = HistoryPanel()
+        self.settings = settings or Settings.load()
+        self.history = HistoryPanel(self.settings)
+        self.history.custom.changed.connect(self.settings_changed)
         self.stack = QStackedWidget(); self.stack.addWidget(self.view); self.stack.addWidget(self.history)
         lay.addLayout(head); lay.addWidget(self.stack, 1)
         self.composer_wrap = QWidget(); wrap = QHBoxLayout(self.composer_wrap); wrap.setContentsMargins(14, 8, 14, 14); wrap.addWidget(box)
         lay.addWidget(self.composer_wrap)
         self._collapsed = False; self._big = False
         self._was_active = False       # so minimiza ao perder o foco depois de ter tido
-        self.auto_minimize = True
         self._size_n = (440, 600); self._size_big = (720, 840); self._size_min = (440, 54)
 
         new_b.clicked.connect(self.new_chat); term_b.clicked.connect(self.expand_terminal); close_b.clicked.connect(self.hide)
@@ -430,7 +537,7 @@ class ChatWindow(QWidget):
         if e.type() == QEvent.Type.ActivationChange:
             if self.isActiveWindow():
                 self._was_active = True
-            elif self._was_active and self.auto_minimize and self.isVisible() and not self._collapsed:
+            elif self._was_active and self.settings.auto_minimize and self.isVisible() and not self._collapsed:
                 QTimer.singleShot(150, self._minimize_if_unfocused)
         super().changeEvent(e)
 

@@ -8,11 +8,10 @@ from . import sprites
 from .bridge import Bridge
 from .bubble import Bubble
 from .chat import ChatWindow, ClaudeRunner
+from .settings import Settings
 
-SCALE = 3.0            # pixels de tela por celula do sprite
 SPEED = 90.0           # px/s andando
 FOLLOW_SPEED = 150.0
-SLEEP_AFTER_MS = 120_000
 FEET_PAD = 0           # o sprite encosta na borda de baixo do canvas
 IDLES = ["idle", "idle-breathe", "idle-look-around"]
 GAGS = ["reading", "thinking", "waiting-for-you"]
@@ -31,11 +30,15 @@ class Pet(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self._mask_key = None
+        self.settings = Settings.load()
+        sprites.configure(self.settings.accessory, self.settings.theme, self.settings.shadow)
+        self.scale = float(self.settings.scale)       # pixels de tela por celula do sprite
         base = sprites.get("idle")
-        self.resize(int(base.w * SCALE), int(base.h * SCALE))
+        self.resize(int(base.w * self.scale), int(base.h * self.scale))
         self.cwd = cwd
         self.runner = ClaudeRunner(cwd)
-        self.chat = ChatWindow(self.runner)
+        self.chat = ChatWindow(self.runner, self.settings)
+        self.chat.settings_changed.connect(self.apply_settings)
         self.chat.expand_terminal.connect(self.open_terminal)
         self.chat.typing_changed.connect(self._on_chat_state)
         self.bubble = Bubble()
@@ -45,7 +48,8 @@ class Pet(QWidget):
         self.anim_clock = QElapsedTimer(); self.anim_clock.start()
         self.mode = "greeting"        # greeting | idle | walk | follow | chat | sleep | drag
         self.mode_until = 4000
-        self.follow = False
+        self.follow = self.settings.follow
+        self.fall_y = 0.0
         self.dir = 1
         self.flip = False
         self.x = 100.0
@@ -86,7 +90,7 @@ class Pet(QWidget):
 
     def _ground_y(self):
         g = self.screen_geo()
-        return int(g.bottom() - self.height() + FEET_PAD * SCALE) + 1
+        return int(g.bottom() - self.height() + FEET_PAD * self.scale) + 1
 
     def _place_ground(self):
         g = self.screen_geo()
@@ -104,7 +108,7 @@ class Pet(QWidget):
 
     def on_claude_event(self, e: dict):
         """Reage ao que um Claude Code (qualquer terminal) esta fazendo."""
-        if self.mode == "drag" or self.runner.busy:
+        if self.mode in ("drag", "fall") or self.runner.busy or not self.settings.react:
             return
         self.last_activity.restart()
         ev, text = e.get("event", ""), e.get("text", "")
@@ -132,7 +136,7 @@ class Pet(QWidget):
         r = random.random()
         if self.follow:
             self.set_mode("follow", "walking"); return
-        if r < 0.45:
+        if r < 0.45 and self.settings.walk:
             self.dir = random.choice((-1, 1)); self.flip = self.dir < 0
             self.set_mode("walk", "walking", random.randint(2500, 7000))
         elif r < 0.55:
@@ -142,7 +146,16 @@ class Pet(QWidget):
 
     def _tick(self):
         dt = self.clock.restart() / 1000.0
-        if self.mode in ("drag",):
+        if self.mode == "drag":
+            self.update(); return
+        if self.mode == "fall":                      # desce de paraquedas depois de ser solto no alto
+            self.fall_y += 150.0 * dt
+            ground = self._ground_y()
+            if self.fall_y >= ground:
+                self.set_mode("idle", "greeting", 1800)
+                self._place_ground()
+            else:
+                self.move(int(self.x), int(self.fall_y))
             self.update(); return
         elapsed_mode = self.anim_clock.elapsed()
         g = self.screen_geo()
@@ -155,7 +168,7 @@ class Pet(QWidget):
                 self.set_mode("idle", "idle", 1500)
         elif self.mode == "sleep":
             pass
-        elif self.last_activity.elapsed() > SLEEP_AFTER_MS and not self.follow:
+        elif self.settings.sleep_min and self.last_activity.elapsed() > self.settings.sleep_min * 60_000 and not self.follow:
             self.set_mode("sleep", "asleep")
         elif self.mode == "walk":
             self.x += self.dir * SPEED * dt
@@ -191,7 +204,7 @@ class Pet(QWidget):
         key = (self.anim.name, fr, self.flip)
         if key != self._mask_key:
             self._mask_key = key
-            self.setMask(self.anim.mask(fr, SCALE, self.flip, self.width()))
+            self.setMask(self.anim.mask(fr, self.scale, self.flip, self.width()))
 
     def paintEvent(self, _):
         self._update_mask()
@@ -199,7 +212,7 @@ class Pet(QWidget):
         p.setCompositionMode(QPainter.CompositionMode.CompositionMode_Source)
         p.fillRect(self.rect(), Qt.GlobalColor.transparent)
         p.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
-        self.anim.paint(p, self.anim_clock.elapsed(), SCALE, self.flip)
+        self.anim.paint(p, self.anim_clock.elapsed(), self.scale, self.flip)
 
     # ---- mouse
     def mousePressEvent(self, e):
@@ -225,7 +238,10 @@ class Pet(QWidget):
         was_drag = self._dragging
         self._press = None; self._dragging = False
         if was_drag:
-            self.set_mode("idle", "idle", 1500)
+            if self.y() < self._ground_y() - 50:
+                self.fall_y = float(self.y()); self.set_mode("fall", "parachute")
+            else:
+                self.set_mode("idle", "idle", 1500)
         else:
             self.toggle_chat()
 
@@ -254,7 +270,28 @@ class Pet(QWidget):
         m.addAction("Sair").triggered.connect(QApplication.quit)
         m.exec(e.globalPos())
 
+    def apply_settings(self):
+        """Aplica o que mudou na aba Personalizar."""
+        st = self.settings
+        sprites.configure(st.accessory, st.theme, st.shadow)
+        self.scale = float(st.scale)
+        self.follow = st.follow
+        base = sprites.get("idle")
+        self.resize(int(base.w * self.scale), int(base.h * self.scale))
+        self.anim = sprites.get(self.anim.name)
+        self._mask_key = None
+        if not st.react:
+            self.bubble.hide()
+            if self.mode == "claude":
+                self.set_mode("idle", "idle", 1000)
+        if self.follow:
+            self.set_mode("follow", "walking")
+        elif self.mode == "follow":
+            self.set_mode("idle", "idle", 1000)
+        self._place_ground()
+
     def _set_follow(self, on: bool):
+        self.settings.follow = on; self.settings.save(); self.chat.history.custom.sync()
         self.follow = on
         self.last_activity.restart()
         self._pick_next() if on else self.set_mode("idle", "idle", 1000)

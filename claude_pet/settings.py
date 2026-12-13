@@ -1,0 +1,29 @@
+"""Preferencias do pet, salvas em ~/.config/claude-pet/settings.json."""
+import json, os, pathlib
+from dataclasses import asdict, dataclass
+
+PATH = pathlib.Path(os.environ.get("XDG_CONFIG_HOME") or pathlib.Path.home() / ".config") / "claude-pet" / "settings.json"
+
+@dataclass
+class Settings:
+    accessory: str = "none"      # none | wizard | nightcap | coffee
+    theme: str = "claude"        # claude | rosa | azul | verde | roxo | grafite
+    scale: int = 3               # pixels de tela por celula do sprite (2..5)
+    walk: bool = True            # anda pela tela
+    follow: bool = False         # segue o cursor
+    react: bool = True           # reage ao Claude Code (animacoes e balao)
+    auto_minimize: bool = True   # minimiza o chat ao clicar fora
+    shadow: bool = True          # sombra no chao
+    sleep_min: int = 2           # dorme apos N min parado; 0 = nunca
+
+    @classmethod
+    def load(cls) -> "Settings":
+        try:
+            d = json.loads(PATH.read_text())
+            return cls(**{k: v for k, v in d.items() if k in cls.__dataclass_fields__})
+        except (OSError, ValueError, TypeError):
+            return cls()
+
+    def save(self):
+        PATH.parent.mkdir(parents=True, exist_ok=True)
+        PATH.write_text(json.dumps(asdict(self), indent=2, ensure_ascii=False) + "\n")

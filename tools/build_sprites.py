@@ -12,7 +12,10 @@ C = {"O": "#FB815A", "D": "#DB5D2F", "L": "#F8BD9D", "K": "#0A0A0A", "W": "#FFFD
      "G": "#26242B", "g": "#47454B", "w": "#E6E5EA", "Y": "#FEF3DF", "B": "#F4D7AF",
      "b": "#D98531", "S": "#8F4A1A",
      "h": "#FF9A7C", "s": "#EE6F47", "P": "#FF6F83", "M": "#A63D1F",   # brilho, sombra do corpo, bochecha, boca
-     "X": "#4A000000", "x": "#2A000000"}                              # sombra no chao (ARGB)
+     "X": "#4A000000", "x": "#2A000000",
+     "N": "#2F4F94", "n": "#1F3770", "C": "#F6E4C4", "R": "#5A3A25", "J": "#F5C542",      # chapeu de mago, varinha, brilho
+     "V": "#7B8FC4", "v": "#5E72A8", "E": "#4A2E1E",                                         # gorro de dormir, cafe
+     "U": "#3F63A8", "u": "#2B4A85"}                                                         # paraquedas                              # sombra no chao (ARGB)
 BX, BY = 4, 20      # canto do corpo em pe
 BW, BH = 17, 13
 
@@ -39,6 +42,46 @@ def shadow(g, c0=BX + 1, c1=BX + BW - 2):
 
 # ---------- personagem em pe (ref1)
 LEGS = [(1, 2), (4, 5), (12, 13), (15, 16)]   # colunas relativas ao corpo (inicio, fim)
+
+ACC = "none"     # acessorio atual (mudado pelo loop principal)
+OUT = None
+
+def line(g, r0, c0, r1, c1, k):
+    dr, dc = abs(r1 - r0), abs(c1 - c0); sr = 1 if r0 < r1 else -1; sc = 1 if c0 < c1 else -1
+    err = dc - dr
+    while True:
+        put(g, r0, c0, k)
+        if (r0, c0) == (r1, c1): break
+        e2 = 2 * err
+        if e2 > -dr: err -= dr; c0 += sc
+        if e2 < dc: err += dc; r0 += sr
+
+def accessory(g, r0, c0, arm_l=0, arm_r=0, mug=True):
+    """Desenha o acessorio escolhido por cima do corpo cujo canto superior esquerdo e (r0, c0)."""
+    P = lambda r, c, k: put(g, r0 + r, c0 + c, k)
+    R = lambda r, c, h, w, k: rect(g, r0 + r, c0 + c, h, w, k)
+    if ACC == "wizard":
+        R(-1, -2, 2, 21, "N"); R(0, -2, 1, 21, "n")                       # aba larga
+        R(-2, 3, 1, 11, "N"); R(-3, 4, 1, 9, "C"); R(-4, 4, 1, 9, "N")    # base do cone com faixa clara
+        R(-5, 5, 1, 7, "N"); R(-6, 5, 1, 6, "N"); R(-7, 6, 1, 4, "N"); R(-8, 6, 1, 3, "N")
+        P(-9, 5, "N"); P(-9, 6, "N"); P(-10, 4, "n")                       # ponta torta
+        for r in range(-8, -1): P(r, 4 if r > -5 else 5, "n")
+        # varinha na mao direita, com brilho
+        ar = 7 + arm_r
+        for i, (rr, cc) in enumerate([(ar - 1, 18), (ar - 2, 19), (ar - 3, 19), (ar - 4, 20), (ar - 5, 21)]): P(rr, cc, "R")
+        for rr, cc in [(ar - 7, 22), (ar - 6, 21), (ar - 6, 22), (ar - 6, 23), (ar - 5, 22)]: P(rr, cc, "J")
+        P(ar - 8, 24, "J"); P(ar - 5, 25, "J"); P(ar - 7, 20, "J")
+    elif ACC == "nightcap":
+        R(-1, 1, 1, 14, "C")                                               # barra clara
+        R(-2, 2, 1, 13, "V"); R(-3, 4, 1, 12, "V"); R(-4, 8, 1, 9, "V"); R(-5, 12, 1, 6, "V")
+        R(-1, 14, 1, 3, "v"); P(-2, 17, "v"); P(-3, 17, "v"); P(-3, 18, "v"); P(-4, 18, "v")
+        P(-2, 4, "v"); P(-3, 6, "v")
+        R(-5, 17, 2, 2, "W"); P(-6, 17, "C")                               # pompom
+    elif ACC == "coffee" and mug:
+        al = 7 + arm_l
+        R(al - 3, -3, 6, 5, "C"); R(al - 3, -3, 1, 5, "E"); R(al - 2, -2, 1, 3, "E")   # caneca com cafe
+        R(al - 3, -4, 1, 1, "C"); P(al - 1, -4, "C"); P(al, -4, "C")                    # alca
+        P(al - 5, -2, "L"); P(al - 6, -1, "C"); P(al - 5, 0, "L")                        # vapor
 
 def standing(dy=0, dx=0, eyes="open", eye_shift=0, arm_l=0, arm_r=0, lift=(0, 0, 0, 0), patch=False):
     g = blank()
@@ -71,6 +114,7 @@ def standing(dy=0, dx=0, eyes="open", eye_shift=0, arm_l=0, arm_r=0, lift=(0, 0,
         hh = h - dy if dy > 0 else h
         rect(g, BY + BH + dy, BX + a + dx, hh, b - a + 1, "O")
         rect(g, BY + BH + dy + hh - 1, BX + a + dx, 1, b - a + 1, "s")
+    accessory(g, BY + dy, BX + dx, arm_l, arm_r)
     shadow(g)
     return g
 
@@ -123,6 +167,7 @@ def typing(hand=0, blink=False):
         put(g, top, c, "h"); put(g, top + 11, c, "s")
     for r in range(1, 11):
         put(g, top + r, 21, "s")
+    accessory(g, top, 5, mug=False)
     shadow(g, 4, 24)
     # notebook: tela inclinada (parte de tras) + base
     for i, r in enumerate(range(27, 33)):
@@ -163,6 +208,23 @@ def lying(breath=0, eyes="closed", z=0):
     return g
 
 # ---------- exporta
+def parachute(sway=0):
+    g = standing(dy=-0, arm_l=-3, arm_r=-3, eyes="open")
+    for k in [k for k in g if k[0] >= H - 2]:
+        g.pop(k)                                               # sem sombra no ar
+    widths = [10, 16, 20, 24, 26, 28, 30, 30]                 # cupula arredondada
+    for i, wd in enumerate(widths):
+        r = 1 + i
+        rect(g, r, 16 - wd // 2 + sway, 1, wd, "U")
+        rect(g, r, 16 - wd // 2 + sway, 1, 1, "u"); rect(g, r, 15 + wd // 2 + sway, 1, 1, "u")
+    rect(g, 3, 12 + sway, 2, 8, "C")                           # faixa clara
+    rect(g, 9, 1 + sway, 1, 30, "u")
+    for c in range(1, 31, 6):
+        rect(g, 10, c + sway, 1, 3, "u")                       # barra serrilhada
+    for c0, r1, c1 in ((2, BY + 5, BX - 2), (11, BY - 1, BX + 3), (20, BY - 1, BX + BW - 4), (29, BY + 5, BX + BW + 2)):
+        line(g, 11, c0 + sway, r1, c1, "K")                    # cordas ate as maos
+    return g
+
 def to_rects(g):
     rects = []
     for r in range(H):
@@ -193,13 +255,22 @@ def save(name, seq):
         timeline.append([t, len(frames)])
         frames.append(to_rects(g))
         t += ms
-    (ROOT / "assets" / "anim" / f"{name}.json").write_text(json.dumps(
+    (OUT / f"{name}.json").write_text(json.dumps(
         {"w": W, "h": H, "ox": 0, "oy": 0, "duration_ms": t, "frames": frames, "timeline": timeline}, separators=(",", ":")))
 
 def main():
-    out = ROOT / "assets" / "anim"
-    for f in out.glob("*.json"):
+    global ACC
+    root = ROOT / "assets" / "anim"
+    for f in root.rglob("*.json"):
         f.unlink()
+    for acc in ("none", "wizard", "nightcap", "coffee"):
+        ACC = acc
+        build(root / acc)
+    print("acessorios: none, wizard, nightcap, coffee")
+
+def build(out):
+    global OUT
+    OUT = out; out.mkdir(parents=True, exist_ok=True)
     S = standing
     save("idle", [(2600, S()), (140, S(eyes="half")), (90, S(eyes="none")), (140, S(eyes="half")), (1500, S())])
     save("idle-breathe", [(900, S()), (900, S(arm_l=-1, arm_r=-1)), (900, S()), (900, S(arm_l=1, arm_r=1))])
@@ -220,7 +291,7 @@ def main():
     save("typing", [(160, typing(0)), (160, typing(1)), (160, typing(0)), (160, typing(1)), (160, typing(0)), (130, typing(1, True))])
     save("reading", [(1600, lying(0, "closed")), (1600, lying(1, "closed"))])
     save("asleep", [(1400, lying(0, "closed", 1)), (1400, lying(1, "closed", 2)), (1400, lying(0, "closed", 3)), (1400, lying(1, "closed", 1))])
-    print(len(list(out.glob("*.json"))), "animacoes")
+    save("parachute", [(220, parachute(0)), (220, parachute(0)), (220, parachute(1)), (220, parachute(1))])
 
 if __name__ == "__main__":
     main()
