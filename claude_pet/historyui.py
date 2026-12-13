@@ -7,6 +7,7 @@ from . import history
 from .tasks import Task, TaskManager
 from .agentsui import AgentsPanel
 from .pluginsui import PluginsPanel
+from .mcpui import McpPanel
 from .economy import EconomyPanel
 
 
@@ -57,13 +58,14 @@ class HistoryPanel(QWidget):
         self.tasks_panel = AgentsPanel(mgr, cwd_provider)
         self.tasks_panel.open_task.connect(self.open_task_sig)
         self.plugins_panel = PluginsPanel()
+        self.mcp_panel = McpPanel(settings)
         self.economy_panel = EconomyPanel(cwd_provider)
         self.mode = "tasks"                 # tasks | recent | projects | memory | plugins
         self.current = None                 # projeto aberto na aba Projetos
         self.search = QLineEdit(); self.search.setObjectName("search"); self.search.setPlaceholderText("Buscar…")
         self.tabs = {}
         tabs = QHBoxLayout()
-        for key, label in (("tasks", "Agentes"), ("recent", "Recentes"), ("projects", "Projetos"), ("memory", "Memória"), ("plugins", "Plugins"), ("economy", "Economia")):
+        for key, label in (("tasks", "Agentes"), ("recent", "Recentes"), ("projects", "Projetos"), ("memory", "Memória"), ("plugins", "Plugins"), ("mcp", "Conexões"), ("economy", "Economia")):
             b = QPushButton(label); b.setObjectName("tab"); b.setCheckable(True); b.setCursor(Qt.CursorShape.PointingHandCursor)
             b.clicked.connect(lambda _=False, k=key: self.set_mode(k)); self.tabs[key] = b; tabs.addWidget(b)
         tabs.addStretch()
@@ -89,7 +91,7 @@ class HistoryPanel(QWidget):
         self.d_new.clicked.connect(lambda: self.new_chat_in.emit(self.current))
         self.d_mem.clicked.connect(self._project_memory)
         self.d_term.clicked.connect(lambda: self.open_terminal.emit(self.current))
-        lay.addWidget(self.search); lay.addLayout(tabs); lay.addWidget(self.back_b); lay.addWidget(self.detail); lay.addWidget(self.list, 1); lay.addWidget(self.tasks_panel, 1); lay.addWidget(self.plugins_panel, 1); lay.addWidget(self.economy_panel, 1)
+        lay.addWidget(self.search); lay.addLayout(tabs); lay.addWidget(self.back_b); lay.addWidget(self.detail); lay.addWidget(self.list, 1); lay.addWidget(self.tasks_panel, 1); lay.addWidget(self.plugins_panel, 1); lay.addWidget(self.mcp_panel, 1); lay.addWidget(self.economy_panel, 1)
         self.search.textChanged.connect(self.populate); self.list.itemClicked.connect(self._clicked); self.list.itemActivated.connect(self._clicked)
         self.search.installEventFilter(self); self.search.returnPressed.connect(self._first_item)
 
@@ -159,10 +161,10 @@ class HistoryPanel(QWidget):
         q = self.search.text().strip().lower()
         for k, b in self.tabs.items():
             b.setChecked(k == self.mode)
-        is_tasks, is_plugins, is_eco = self.mode == "tasks", self.mode == "plugins", self.mode == "economy"
-        self.tasks_panel.setVisible(is_tasks); self.plugins_panel.setVisible(is_plugins); self.economy_panel.setVisible(is_eco)
-        self.list.setVisible(not (is_tasks or is_plugins or is_eco)); self.search.setVisible(not (is_tasks or is_plugins or is_eco))
-        if is_plugins or is_eco:
+        is_tasks, is_plugins, is_eco, is_mcp = self.mode == "tasks", self.mode == "plugins", self.mode == "economy", self.mode == "mcp"
+        self.tasks_panel.setVisible(is_tasks); self.plugins_panel.setVisible(is_plugins); self.economy_panel.setVisible(is_eco); self.mcp_panel.setVisible(is_mcp)
+        self.list.setVisible(not (is_tasks or is_plugins or is_eco or is_mcp)); self.search.setVisible(not (is_tasks or is_plugins or is_eco or is_mcp))
+        if is_plugins or is_eco or is_mcp:
             self.detail.hide(); self.back_b.hide(); return
         if is_tasks:
             self.detail.hide(); self.back_b.hide()

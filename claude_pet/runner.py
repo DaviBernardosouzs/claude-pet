@@ -68,6 +68,7 @@ class ClaudeRunner(QObject):
         self.session_id: str | None = None
         self.model = ""                    # "" = padrao do Claude Code
         self.chrome = False
+        self.mcp_off: list = []            # nomes de MCPs sem ferramentas neste chat (--disallowedTools mcp__<nome>)
         self.computer = False              # controle do PC (mouse, teclado, tela); desligado = as ferramentas nem sao carregadas
         self.mode = ""                     # "" | manual | acceptEdits | plan
         self._proc: QProcess | None = None
@@ -92,6 +93,9 @@ class ClaudeRunner(QObject):
         if self.model:
             args += ["--model", self.model]
         args += ["--chrome"] if self.chrome else ["--no-chrome"]
+        if self.mcp_off:
+            from .mcps import disallowed
+            args += ["--disallowedTools"] + disallowed(self.mcp_off)
         if self.computer:
             keep = ("XDG_RUNTIME_DIR", "DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS", "XDG_SESSION_TYPE", "QT_QPA_PLATFORM", "HOME", "PATH")
             env = {k: v for k, v in os.environ.items() if k in keep or k.startswith("CLAUDE_PET_")}     # o Claude Code nao repassa tudo aos MCPs

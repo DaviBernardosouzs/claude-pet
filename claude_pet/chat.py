@@ -108,6 +108,8 @@ class ChatWindow(QWidget):
         self.tasks.changed.connect(lambda: self.chg_task and self._show_changes(self.chg_task))
         self.history.tasks_panel.toast.connect(lambda t, a, cb: self.toast.show_msg(t, a, cb))
         self.history.plugins_panel.changed.connect(self.runner.restart_next)
+        self.history.mcp_panel.changed.connect(lambda: (self._apply_to_runner(), self.runner.restart_next()))
+        self.history.mcp_panel.toast.connect(lambda t: self.toast.show_msg(t, ms=3200))
         self.history.economy_panel.plugin_changed.connect(self.runner.restart_next)
         QTimer.singleShot(2500, self.history.plugins_panel.preload)      # catalogo pronto antes de voce abrir a aba
         self.stack = QStackedWidget(); self.stack.addWidget(self.view); self.stack.addWidget(self.history)
@@ -282,6 +284,7 @@ class ChatWindow(QWidget):
         st, r = self.settings, self.runner
         self.session_mode = getattr(self, "session_mode", "")            # 'Sem travas' nunca e salvo: vale so ate fechar o pet
         r.model, r.chrome, r.mode = st.model, st.chrome, (self.session_mode or st.perm_mode)
+        r.mcp_off = list(st.mcp_off)
         r.computer = self.computer
         self.pc_b.setText("🖱 PC ligado" if self.computer else "🖱 PC")
         self.pc_b.setProperty("danger", "true" if self.computer else "false"); self.pc_b.style().unpolish(self.pc_b); self.pc_b.style().polish(self.pc_b)

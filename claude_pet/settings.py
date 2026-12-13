@@ -1,6 +1,6 @@
 """Preferencias do pet, salvas em ~/.config/claude-pet/settings.json."""
 import json, os, pathlib
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 
 PATH = pathlib.Path(os.environ.get("XDG_CONFIG_HOME") or pathlib.Path.home() / ".config") / "claude-pet" / "settings.json"
 
@@ -24,6 +24,7 @@ class Settings:
     workdir: str = ""            # pasta padrao dos chats; vazio = sua pasta pessoal
     onboarded: bool = False      # ja passou pelo assistente de primeiros passos
     ask_box: bool = True         # caixa Sim/Nao no bichinho quando o Claude pede permissao
+    mcp_off: list = field(default_factory=list)     # MCPs desligados nos chats do pet (o Claude Code em si nao muda)
 
     @classmethod
     def load(cls) -> "Settings":

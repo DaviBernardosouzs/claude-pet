@@ -157,7 +157,8 @@ class TaskManager(QObject):
         self._save(); self.changed.emit()
 
     def _launch(self, t: Task):
-        r = ClaudeRunner(t.cwd)
+        from .settings import Settings
+        r = ClaudeRunner(t.cwd); r.mcp_off = list(Settings.load().mcp_off)
         st = self.settings
         r.model, r.chrome, r.mode = (t.model or st.model), st.chrome, st.perm_mode
         self._runners[t.id] = r; self._text[t.id] = []
