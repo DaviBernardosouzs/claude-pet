@@ -5,18 +5,46 @@ from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QTimer, Signa
 from . import history
 from .hook import describe
 
+MODE_NAMES = {"acceptEdits": "aceitar edições", "plan": "só planejar", "auto": "automático", "manual": "perguntar sempre", "dontAsk": "não perguntar"}
+
+def session_updates(suggestions: list) -> list:
+    """Sugestoes do Claude (setMode, addRules, addDirectories) com o destino forcado para 'session': vale so ate fechar a conversa."""
+    out = []
+    for sg in suggestions or []:
+        if isinstance(sg, dict) and sg.get("type") in ("setMode", "addRules", "addDirectories"):
+            if sg.get("type") == "setMode" and sg.get("mode") not in MODE_NAMES:
+                continue                                    # nunca sobe para "sem travas" por este botao
+            out.append({**sg, "destination": "session"})
+    return out
+
+def session_label(suggestions: list) -> str:
+    """Texto curto do botao: o que 'permitir nesta sessao' realmente libera."""
+    for sg in session_updates(suggestions):
+        t = sg["type"]
+        if t == "setMode":
+            return f"Modo «{MODE_NAMES[sg['mode']]}» nesta sessão"
+        if t == "addDirectories":
+            return "Liberar " + ", ".join(sg.get("directories", [])[:2]) + " nesta sessão"
+        if t == "addRules":
+            r = (sg.get("rules") or [{}])[0]
+            return f"Sempre permitir {r.get('toolName', 'isto')}" + (f" em {r['ruleContent']}" if r.get("ruleContent") else "") + " nesta sessão"
+    return ""
+
 class RunnerAsk:
     """Pedido de permissao de uma ferramenta, vindo do Claude que o chat esta rodando."""
     chat = True
 
-    def __init__(self, runner, request_id: str, tool: str, tool_input: dict):
+    def __init__(self, runner, request_id: str, tool: str, tool_input: dict, suggestions: list = None):
         self.runner, self.id, self.tool, self.input, self.done = runner, request_id, tool, tool_input, False
+        self.suggestions = suggestions or []
 
     def answer(self, decision: str):
         if self.done:
             return
         self.done = True
-        if decision == "allow":
+        if decision == "session":
+            body = {"behavior": "allow", "updatedInput": self.input, "updatedPermissions": session_updates(self.suggestions)}
+        elif decision == "allow":
             body = {"behavior": "allow", "updatedInput": self.input}
         else:
             msg = "O usuário recusou no claude-pet." if decision == "deny" else "Sem resposta do usuário no claude-pet."
@@ -181,8 +209,9 @@ class ClaudeRunner(QObject):
             from .hook import ask_summary
             tool, inp = rq.get("tool_name", ""), rq.get("input") or {}
             q, detail, danger = ask_summary(tool, inp)
-            ask = RunnerAsk(self, rid, tool, inp); self._asks[rid] = ask
-            self.permission.emit({"question": q, "detail": detail, "danger": danger,
+            sugg = rq.get("permission_suggestions") or []
+            ask = RunnerAsk(self, rid, tool, inp, sugg); self._asks[rid] = ask
+            self.permission.emit({"question": q, "detail": detail, "danger": danger, "always": "" if danger else session_label(sugg),
                                   "cwd": history.os.path.basename(self.cwd.rstrip("/")), "id": rid}, ask)
         else:
             self._write({"type": "control_response", "response": {"subtype": "error", "request_id": rid, "error": "nao suportado pelo claude-pet"}})

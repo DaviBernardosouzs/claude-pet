@@ -28,6 +28,8 @@ class AskBox(QWidget):
             QPushButton#yes:hover {{ background:#e8896a; }}
             QPushButton#no {{ background:#3a3936; color:{render.TEXT}; }}
             QPushButton#no:hover {{ background:#4a4945; }}
+            QPushButton#always {{ background:transparent; color:{render.SOFT}; border:1px solid #4a4945; }}
+            QPushButton#always:hover {{ color:{render.TEXT}; border-color:{render.ACCENT}; }}
             QPushButton#term {{ background:transparent; color:{render.MUTED}; border:1px solid #4a4945; }}
             QPushButton#term:hover {{ color:{render.TEXT}; border-color:{render.MUTED}; }}
             QPushButton#x {{ background:transparent; color:{render.MUTED}; font-size:12px; padding:0; }}
@@ -40,24 +42,27 @@ class AskBox(QWidget):
         self.yes = QPushButton("Sim"); self.yes.setObjectName("yes")
         self.no = QPushButton("Não"); self.no.setObjectName("no")
         self.term = QPushButton("Abrir o terminal"); self.term.setObjectName("term")
-        for b in (self.yes, self.no, self.term, self.x):
+        self.always = QPushButton(); self.always.setObjectName("always")
+        for b in (self.yes, self.no, self.term, self.x, self.always):
             b.setCursor(Qt.CursorShape.PointingHandCursor)
         top = QHBoxLayout(); top.addWidget(self.who, 1); top.addWidget(self.x)
         self.btns = QHBoxLayout(); self.btns.setSpacing(8)
         self.btns.addWidget(self.no, 1); self.btns.addWidget(self.yes, 1); self.btns.addWidget(self.term, 2)
         lay = QVBoxLayout(self); lay.setContentsMargins(16, 12, 14, 16); lay.setSpacing(6)
-        lay.addLayout(top); lay.addWidget(self.q); lay.addWidget(self.d); lay.addWidget(self.warn); lay.addSpacing(4); lay.addLayout(self.btns)
+        lay.addLayout(top); lay.addWidget(self.q); lay.addWidget(self.d); lay.addWidget(self.warn); lay.addSpacing(4); lay.addLayout(self.btns); lay.addWidget(self.always)
         self.yes.clicked.connect(lambda: self._done("allow"))
         self.no.clicked.connect(lambda: self._done("deny"))
         self.term.clicked.connect(lambda: self._done(""))
+        self.always.clicked.connect(lambda: self._done("session"))
         self.x.clicked.connect(lambda: self._done(""))
         self.tick = QTimer(self, interval=100); self.tick.timeout.connect(self._tick)
 
-    def ask(self, question: str, detail: str, danger: bool, project: str = ""):
+    def ask(self, question: str, detail: str, danger: bool, project: str = "", always: str = ""):
         self.danger = danger; self.left = TOTAL_MS
         self.who.setText(f"CLAUDE PERGUNTA" + (f"  ·  {project.upper()}" if project else ""))
         self.q.setText(question); self.d.setText(detail); self.d.setVisible(bool(detail))
         self.warn.setVisible(danger); self.yes.setVisible(not danger); self.term.setVisible(danger)
+        self.always.setVisible(bool(always) and not danger); self.always.setText(always); self.always.setToolTip("Vale só até fechar esta conversa; nada é gravado nos seus arquivos de configuração.")
         self.adjustSize(); self.show(); self.tick.start()
         self.update()
 

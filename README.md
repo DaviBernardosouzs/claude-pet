@@ -129,7 +129,10 @@ seus `CLAUDE.md`, hooks, skills, MCPs e o cérebro do Obsidian.
   (criar aba, navegar para tal endereço, ler a página) passa pela caixa Sim/Não. O Claude só controla as abas que ele mesmo abre.
 - **Modelo:** `Modelo: Padrão ▾` troca entre Padrão do Claude Code, Fable, Opus, Sonnet, Haiku ou um nome completo. A conversa é
   retomada no modelo novo no próximo envio.
-- **Modo:** `Modo: … ▾` escolhe Padrão do Claude Code, Perguntar sempre, Aceitar edições ou Só planejar.
+- **Modos de aprovação** (os mesmos do Claude Code), em `Modo: … ▾` ou com **Shift+Tab** na caixa de texto: *Padrão* (segue a sua configuração),
+  *Perguntar sempre*, *Aceitar edições*, *Só planejar*, *Automático*, *Não perguntar* e *Sem travas*. O **Sem travas** pede confirmação, vale só
+  até fechar o pet e nunca fica salvo. Na caixa Sim/Não, quando o Claude sugere, aparece **«Permitir nesta sessão»** (aceitar edições, liberar uma
+  pasta ou uma regra): vale só até fechar a conversa e nada é gravado nos seus arquivos de configuração. O botão nunca liga o «Sem travas».
 - Tudo fica salvo em `~/.config/claude-pet/settings.json`.
 
 ## Usabilidade do chat

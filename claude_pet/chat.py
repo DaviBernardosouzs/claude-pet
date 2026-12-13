@@ -72,6 +72,7 @@ class Composer(QPlainTextEdit):
     submit = Signal()
     delegate = Signal()
     focus_changed = Signal(bool)
+    cycle_mode = Signal()
 
     def focusInEvent(self, e):
         super().focusInEvent(e); self.focus_changed.emit(True)
@@ -80,6 +81,8 @@ class Composer(QPlainTextEdit):
         super().focusOutEvent(e); self.focus_changed.emit(False)
 
     def keyPressEvent(self, e: QKeyEvent):
+        if e.key() == Qt.Key.Key_Backtab:
+            self.cycle_mode.emit(); return
         if e.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and (e.modifiers() & Qt.KeyboardModifier.ControlModifier):
             self.delegate.emit(); return          # Ctrl+Enter: manda para segundo plano
         if e.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and not (e.modifiers() & Qt.KeyboardModifier.ShiftModifier):
@@ -139,6 +142,7 @@ QComboBox {{ background:{render.PANEL}; color:{render.TEXT}; border:1px solid {r
 QComboBox QAbstractItemView {{ background:{render.PANEL}; color:{render.TEXT}; selection-background-color:{render.ACCENT}; border:1px solid {render.BORDER}; }}
 QPushButton#mchip {{ background:transparent; color:{render.MUTED}; border:1px solid {render.BORDER}; border-radius:10px; padding:3px 10px; font-family:Inter; font-size:11px; }}
 QPushButton#mchip:hover {{ color:{render.TEXT}; border-color:{render.MUTED}; }}
+QPushButton#mchip[danger="true"] {{ color:#ff8a80; border-color:#a8453f; }}
 QPushButton#mchip[on="true"] {{ color:{render.ACCENT}; border-color:{render.ACCENT}; }}
 QDialog {{ background:{render.BG}; }}
 QDialog QLabel {{ color:{render.SOFT}; font-family:Inter; font-size:12px; }}
@@ -517,7 +521,7 @@ class ChatWindow(QWidget):
         self.history.open_memory.connect(self.open_memory); self.history.open_terminal.connect(self.terminal_in)
         self.min_b.clicked.connect(self.toggle_minimize); self.max_b.clicked.connect(self.toggle_maximize)
         self.comp_box = box
-        self.input.focus_changed.connect(self._composer_focus)
+        self.input.focus_changed.connect(self._composer_focus); self.input.cycle_mode.connect(self._cycle_mode)
         self.input.setAccessibleName("Mensagem para o Claude"); self.send_b.setAccessibleName("Enviar"); self.spark_b.setAccessibleName("Melhorar o prompt")
         self.pin_b.toggled.connect(self._set_pin)
         for seq, fn in (("Esc", self._escape), ("Ctrl+K", self.toggle_history), ("Ctrl+N", self.new_chat), ("Ctrl+L", lambda: self.input.setFocus())):
@@ -611,15 +615,26 @@ class ChatWindow(QWidget):
 
     # ---- modelo, Claude in Chrome e modo de permissao do chat
     MODELS = [("", "Padrão do Claude Code"), ("fable", "Fable"), ("opus", "Opus"), ("sonnet", "Sonnet"), ("haiku", "Haiku")]
-    MODES = [("", "Padrão do Claude Code"), ("manual", "Perguntar sempre"), ("acceptEdits", "Aceitar edições"), ("plan", "Só planejar")]
+    MODES = [("", "Padrão do Claude Code", "segue a sua configuração do Claude Code"),
+             ("manual", "Perguntar sempre", "pede a sua aprovação a cada ação"),
+             ("acceptEdits", "Aceitar edições", "edita arquivos sem perguntar e pergunta o resto"),
+             ("plan", "Só planejar", "lê e propõe um plano, sem alterar nada"),
+             ("auto", "Automático", "o Claude decide o que é seguro e pergunta o resto"),
+             ("dontAsk", "Não perguntar", "nega tudo o que não estiver liberado"),
+             ("bypassPermissions", "Sem travas", "faz tudo sem perguntar: perigoso, vale só nesta conversa")]
+    CYCLE = ["", "manual", "acceptEdits", "plan", "auto"]          # Shift+Tab, como no Claude Code
 
     def _apply_to_runner(self):
         st, r = self.settings, self.runner
-        r.model, r.chrome, r.mode = st.model, st.chrome, st.perm_mode
+        self.session_mode = getattr(self, "session_mode", "")            # 'Sem travas' nunca e salvo: vale so ate fechar o pet
+        r.model, r.chrome, r.mode = st.model, st.chrome, (self.session_mode or st.perm_mode)
         names = dict(self.MODELS)
         short = lambda t: "Padrão" if t.startswith("Padrão") else t
         self.model_b.setText("Modelo: " + short(names.get(st.model) or st.model) + " ▾")
-        self.mode_b.setText("Modo: " + short(dict(self.MODES).get(st.perm_mode, st.perm_mode)) + " ▾")
+        eff = self.session_mode or st.perm_mode
+        self.mode_b.setText("Modo: " + short({v: l for v, l, _ in self.MODES}.get(eff, eff)) + (" ⚠" if eff == "bypassPermissions" else "") + " ▾")
+        self.mode_b.setProperty("danger", "true" if eff == "bypassPermissions" else "false"); self.mode_b.style().unpolish(self.mode_b); self.mode_b.style().polish(self.mode_b)
+        self.mode_b.setToolTip({v: d for v, _, d in self.MODES}.get(eff, "") + "  (Shift+Tab alterna)")
         self.chrome_b.setText("● Chrome" if st.chrome else "○ Chrome")
         self.chrome_b.setProperty("on", "true" if st.chrome else "false"); self.chrome_b.style().unpolish(self.chrome_b); self.chrome_b.style().polish(self.chrome_b)
         self.chrome_b.setToolTip("Claude in Chrome ligado: ele pode abrir e pesquisar em abas do seu Chrome" if st.chrome else "Claude in Chrome desligado")
@@ -646,10 +661,41 @@ class ChatWindow(QWidget):
 
     def _mode_menu(self):
         m = menu(self)
-        for val, label in self.MODES:
-            m.addAction(mark(label, self.settings.perm_mode == val)).triggered.connect(
-                lambda _=False, v=val: (setattr(self.settings, "perm_mode", v), self._changed_runtime()))
+        eff = self.session_mode or self.settings.perm_mode
+        for val, label, desc in self.MODES:
+            m.addAction(mark(f"{label}  ·  {desc}", eff == val)).triggered.connect(lambda _=False, v=val: self._set_mode(v))
         m.exec(self.mode_b.mapToGlobal(self.mode_b.rect().topLeft() - self.mode_b.rect().bottomLeft()))
+
+    def _set_mode(self, val: str, quiet: bool = False):
+        if val == "bypassPermissions":
+            if not self._confirm_bypass():
+                return
+            self.session_mode = val
+        else:
+            self.session_mode = ""; self.settings.perm_mode = val
+        self._changed_runtime()
+        if not quiet:
+            self.toast.show_msg("Modo: " + {v: l for v, l, _ in self.MODES}.get(val, val) + (" (só nesta conversa)" if val == "bypassPermissions" else ""), ms=2200)
+
+    def _confirm_bypass(self) -> bool:
+        from PySide6.QtWidgets import QDialog
+        d = QDialog(self); d.setWindowTitle("Sem travas")
+        lay = QVBoxLayout(d); lay.setContentsMargins(20, 18, 20, 16); lay.setSpacing(10)
+        t = QLabel("Ativar «Sem travas»?"); t.setStyleSheet(f"color:{render.TEXT};font-family:'Source Serif 4','Noto Serif',serif;font-size:18px;font-weight:600;")
+        b = QLabel("Neste modo o Claude faz qualquer coisa sem perguntar: apagar arquivos, rodar comandos e mexer nos seus projetos. "
+                   "Vale só até você fechar o pet e não fica salvo. Use apenas em pastas e tarefas em que você confia.")
+        b.setWordWrap(True); b.setMinimumWidth(380)
+        row = QHBoxLayout(); row.addStretch(); no = QPushButton("Cancelar"); yes = QPushButton("Ativar nesta conversa"); yes.setObjectName("warnbtn")
+        for x in (no, yes): x.setCursor(Qt.CursorShape.PointingHandCursor); row.addWidget(x)
+        lay.addWidget(t); lay.addWidget(b); lay.addLayout(row)
+        no.clicked.connect(d.reject); yes.clicked.connect(d.accept); no.setDefault(True)
+        return d.exec() == QDialog.DialogCode.Accepted
+
+    def _cycle_mode(self):
+        """Shift+Tab: alterna Padrao > Perguntar > Aceitar edicoes > Planejar > Automatico, como no Claude Code."""
+        eff = self.session_mode or self.settings.perm_mode
+        nxt = self.CYCLE[(self.CYCLE.index(eff) + 1) % len(self.CYCLE)] if eff in self.CYCLE else ""
+        self._set_mode(nxt)
 
     def _toggle_chrome(self):
         self.settings.chrome = not self.settings.chrome; self._changed_runtime()

@@ -61,3 +61,13 @@ def test_auto_sync_connects_only_when_logged_in(tmp_path, monkeypatch):
     assert install.auto_sync() == []                                                # ja conectado: nao repete
     monkeypatch.setattr(account, "status", lambda: account.Account(installed=False))
     install.uninstall(); assert install.auto_sync() == []                           # sem Claude Code: nada a fazer
+
+def test_session_updates_force_session_scope_and_never_bypass():
+    from claude_pet.runner import session_label, session_updates
+    sugg = [{"type": "addRules", "rules": [{"toolName": "Read", "ruleContent": "//tmp/**"}], "behavior": "allow", "destination": "localSettings"},
+            {"type": "setMode", "mode": "bypassPermissions", "destination": "userSettings"},
+            {"type": "setMode", "mode": "acceptEdits", "destination": "localSettings"}, {"type": "unknown"}]
+    out = session_updates(sugg)
+    assert [u["type"] for u in out] == ["addRules", "setMode"] and all(u["destination"] == "session" for u in out)
+    assert not any(u.get("mode") == "bypassPermissions" for u in out)               # este botao nunca liga o «sem travas»
+    assert "Read" in session_label(sugg) and "nesta sessão" in session_label(sugg) and session_label([]) == ""

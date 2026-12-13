@@ -238,7 +238,7 @@ class Pet(QWidget):
         msg, _ = self.asks[0]
         self.last_activity.restart(); self.bubble.hide()
         self.set_mode("claude", "alert", 120000)
-        self.askbox.ask(msg.get("question", "Permitir?"), msg.get("detail", ""), bool(msg.get("danger")), msg.get("cwd", ""))
+        self.askbox.ask(msg.get("question", "Permitir?"), msg.get("detail", ""), bool(msg.get("danger")), msg.get("cwd", ""), msg.get("always", ""))
         self.askbox.follow(self.geometry())
         self._notify("Claude pergunta", msg.get("question", "Permitir?"))
 
@@ -248,8 +248,8 @@ class Pet(QWidget):
             handle.answer(decision)
             if decision == "" and getattr(handle, "chat", False) and msg0.get("danger"):
                 self.open_terminal()                   # perigoso e veio do chat: continua no terminal, la voce decide
-            if decision == "allow":
-                self.set_mode("claude", "happy", 1800); self.bubble.say("Autorizado ✓", 1800)
+            if decision in ("allow", "session"):
+                self.set_mode("claude", "happy", 1800); self.bubble.say("Autorizado ✓" if decision == "allow" else "Autorizado nesta sessão ✓", 1800)
             elif decision == "deny":
                 self.set_mode("claude", "idle", 1800); self.bubble.say("Recusado", 1800)
         QTimer.singleShot(250, self._ask_next if self.asks else (lambda: None))
