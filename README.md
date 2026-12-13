@@ -68,6 +68,19 @@ seus `CLAUDE.md`, hooks, skills, MCPs e o cérebro do Obsidian.
 - **Modo:** `Modo: … ▾` escolhe Padrão do Claude Code, Perguntar sempre, Aceitar edições ou Só planejar.
 - Tudo fica salvo em `~/.config/claude-pet/settings.json`.
 
+## Usabilidade do chat
+Atalhos (as dicas dos botões mostram o atalho): **Ctrl+K** abre/fecha o painel · **Esc** fecha o painel, tira o anexo e depois minimiza ·
+**Ctrl+N** chat novo · **Ctrl+L** foca a caixa de texto · **Ctrl+Enter** manda para segundo plano · no painel, **↓** vai da busca para a lista
+e **Enter** abre o item.
+- **Cabeçalho:** botões de 32 px, com nome acessível; arraste o cabeçalho (ou a barra minimizada) para mover o chat; `⊙` **fixa** o chat
+  aberto (não minimiza ao clicar fora, mas Esc ainda minimiza).
+- **Barra minimizada:** mostra o que o Claude está fazendo («Lendo README.md…», «Respondendo…»), um brilho corre na barra de cima enquanto
+  trabalha, e vira «● resposta pronta» quando termina (e «✎ rascunho» se há texto não enviado). Clique nela, ou no bichinho, para restaurar.
+- **Foco visível** ao navegar com Tab (anel laranja; não aparece ao clicar com o mouse) e na caixa de texto.
+- **Desfazer:** remover uma tarefa ou limpar as concluídas mostra «Desfazer» por alguns segundos. Cada resposta tem **⧉ Copiar**.
+- **Tela inicial** com quatro sugestões prontas (explicar o projeto, revisar o git diff, resumir o dia, achar um bug).
+- O logo (`assets/logo/`, gerado por `tools/build_logo.py`) aparece na tela inicial e no indicador «Pensando…».
+
 ## Chats, projetos e memórias do Claude Code
 O botão `☰` do chat abre o que você já tem no Claude Code (lê `~/.claude/projects/`, somente leitura):
 - **Recentes:** todos os chats de todos os projetos, agrupados por Hoje, Ontem, Esta semana, Este mês e depois um bloco por mês (Novembro de 2026…); cada dia cai em um só bloco.

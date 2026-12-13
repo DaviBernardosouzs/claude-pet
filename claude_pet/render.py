@@ -19,6 +19,9 @@ def _code_block(m: re.Match) -> str:
             f'border:1px solid {BORDER}">{label}<tr><td style="padding:8px 12px 10px 12px">'
             f'<pre style="margin:0;font-family:{MONO};font-size:12px;color:{TEXT}">{body}</pre></td></tr></table>')
 
+LOGO_BIG = '<img src="spark-big" width="64" height="64">'     # recursos registrados pelo chat (assets/logo)
+LOGO_SMALL = '<img src="spark-small" width="14" height="14">'
+
 def md_to_html(text: str) -> str:
     h = _md.render(text)
     h = re.sub(r'<pre><code(?: class="([^"]*)")?>(.*?)</code></pre>', _code_block, h, flags=re.S)
@@ -52,15 +55,22 @@ def user_html(text: str) -> str:
             f'<td style="background-color:{PANEL};padding:9px 14px;font-family:{SANS};font-size:13px;color:{TEXT}">{body}</td></tr></table>'
             f'<div style="clear:both"></div>')
 
-def conversation_html(messages, status: str = "") -> str:
+def conversation_html(messages, status: str = "", busy: bool = False) -> str:
     parts = [f'<body style="background-color:{BG};margin:0">']
-    for m in messages:
-        parts.append(user_html(m["text"]) if m["role"] == "user" else assistant_html(m["parts"]))
+    last = len(messages) - 1
+    for i, m in enumerate(messages):
+        if m["role"] == "user":
+            parts.append(user_html(m["text"]))
+        else:
+            parts.append(assistant_html(m["parts"]))
+            done = not (busy and i == last)
+            if done and any(k == "text" and t.strip() for k, t in m["parts"]):
+                parts.append(f'<p style="margin:-2px 0 14px 0;font-family:{SANS};font-size:11px"><a style="color:{MUTED};text-decoration:none" href="pet:copy:{i}">⧉&nbsp;Copiar</a></p>')
     if status:
-        parts.append(f'<p style="margin:4px 0;font-family:{SANS};font-size:12px;color:{ACCENT}">✻ {html.escape(status)}</p>')
+        parts.append(f'<p style="margin:4px 0;font-family:{SANS};font-size:12px;color:{ACCENT}">{LOGO_SMALL}&nbsp;{html.escape(status)}</p>')
     return "".join(parts) + "</body>"
 
 def welcome_html() -> str:
-    return (f'<div align="center" style="margin-top:90px"><p style="font-size:34px;color:{ACCENT};margin:0">✻</p>'
-            f'<p style="font-family:{SERIF};font-size:22px;color:{TEXT};margin:6px 0">Como posso ajudar?</p>'
-            f'<p style="font-family:{SANS};font-size:12px;color:{MUTED};margin:0">Enter envia · Shift+Enter quebra linha</p></div>')
+    return (f'<div align="center" style="margin-top:56px"><p style="margin:0">{LOGO_BIG}</p>'
+            f'<p style="font-family:{SERIF};font-size:21px;color:{TEXT};margin:6px 0">Como posso ajudar?</p>'
+            f'<p style="font-family:{SANS};font-size:11px;color:{MUTED};margin:0">Enter envia · Shift+Enter quebra linha · Ctrl+Enter roda em segundo plano</p></div>')

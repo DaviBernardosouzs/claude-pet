@@ -175,8 +175,18 @@ class TaskManager(QObject):
         self.tasks = [x for x in self.tasks if x.id != task_id or x.status in ("running", "waiting")]
         self._save(); self.changed.emit()
 
-    def clear_finished(self):
+    def clear_finished(self) -> list:
+        gone = [x for x in self.tasks if x.status not in ("queued", "running", "waiting")]
         self.tasks = [x for x in self.tasks if x.status in ("queued", "running", "waiting")]
+        self._save(); self.changed.emit()
+        return gone
+
+    def restore(self, items: list):
+        """Desfazer remocao: devolve tarefas ja terminadas para a lista."""
+        for t in items:
+            if all(x.id != t.id for x in self.tasks):
+                self.tasks.append(t)
+        self.tasks.sort(key=lambda x: x.started or 0)
         self._save(); self.changed.emit()
 
     def shutdown(self):

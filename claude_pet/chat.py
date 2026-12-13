@@ -1,7 +1,7 @@
 """Chat no estilo do Claude: roda `claude -p` em streaming e renderiza markdown."""
 import json, os, shutil
 from PySide6.QtCore import QEvent, QObject, QProcess, QProcessEnvironment, QSize, QTimer, QUrl, Qt, Signal
-from PySide6.QtGui import QColor, QDesktopServices, QFont, QKeyEvent, QPainter
+from PySide6.QtGui import QColor, QDesktopServices, QImage, QTextDocument, QFont, QKeyEvent, QKeySequence, QPainter, QShortcut
 from .settings import Settings
 from PySide6.QtWidgets import (QApplication, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton,
                                QCheckBox, QComboBox, QGridLayout, QInputDialog, QMenu, QFrame, QLineEdit, QListWidget, QScrollArea, QSlider, QListWidgetItem, QStackedWidget, QTextBrowser, QVBoxLayout, QWidget)
@@ -11,6 +11,7 @@ from .runner import ClaudeRunner, RunnerAsk
 from .tasks import Task, TaskManager, templates
 from .pluginsui import PluginsPanel
 from .ui import MENU_QSS, Select, Switch, mark, menu
+from .ux import Toast
 from .hook import describe
 
 ACTIONS = [
@@ -23,19 +24,38 @@ ACTIONS = [
 ]
 
 class CtxBar(QWidget):
-    """Barra fina: quanto do contexto do modelo ja foi usado (verde, ambar, vermelho)."""
+    """Barra fina: quanto do contexto ja foi usado (verde, ambar, vermelho). Com resposta em andamento, um brilho corre por ela."""
     def __init__(self):
         super().__init__()
-        self.setFixedHeight(3); self.pct = 0.0
+        self.setFixedHeight(3); self.pct = 0.0; self.busy = False; self._x = 0.0
+        self._t = QTimer(self, interval=33); self._t.timeout.connect(self._step)
 
     def set_pct(self, pct: float):
         self.pct = max(0.0, min(pct, 100.0)); self.update()
+
+    def set_busy(self, on: bool):
+        self.busy = on
+        self._t.start() if on else (self._t.stop(), self.update())
+
+    def _step(self):
+        self._x = (self._x + 0.018) % 1.3; self.update()
 
     def paintEvent(self, _):
         p = QPainter(self); p.setPen(Qt.PenStyle.NoPen)
         p.fillRect(self.rect(), QColor("#33322f"))
         col = "#6fbf73" if self.pct < 60 else "#e5b94e" if self.pct < 80 else "#e5645c"
         p.fillRect(0, 0, int(self.width() * self.pct / 100), self.height(), QColor(col))
+        if self.busy:
+            w = int(self.width() * 0.3); x = int((self._x - 0.15) * self.width())
+            c = QColor(render.ACCENT); c.setAlpha(230)
+            p.fillRect(x, 0, w, self.height(), c)
+
+SUGGESTIONS = [
+    ("Explicar este projeto", "Explique este projeto em até 10 linhas: o que é, como roda e onde fica cada parte importante."),
+    ("Revisar o que mudou (git)", "Rode git status e git diff e revise as mudanças: aponte bugs, riscos e o que falta testar. Não altere nada."),
+    ("Resumir o que fiz hoje", "Olhe os commits e arquivos modificados hoje neste projeto e escreva um resumo curto do que foi feito e do que ficou pendente."),
+    ("Achar e corrigir um bug", "Procure o bug mais provável neste projeto, explique a causa raiz e proponha a menor correção. Não altere nada antes de eu aprovar."),
+]
 
 IMPROVE = ("Reescreva o pedido abaixo como um prompt claro e específico para um assistente de programação. "
            "Mantenha a intenção e o idioma. Acrescente só o que faltar: objetivo, contexto relevante, restrições e como saber que está pronto. "
@@ -48,6 +68,13 @@ HANDOFF = ("Escreva uma nota de passagem de bastão desta conversa, para eu cont
 class Composer(QPlainTextEdit):
     submit = Signal()
     delegate = Signal()
+    focus_changed = Signal(bool)
+
+    def focusInEvent(self, e):
+        super().focusInEvent(e); self.focus_changed.emit(True)
+
+    def focusOutEvent(self, e):
+        super().focusOutEvent(e); self.focus_changed.emit(False)
 
     def keyPressEvent(self, e: QKeyEvent):
         if e.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and (e.modifiers() & Qt.KeyboardModifier.ControlModifier):
@@ -60,8 +87,17 @@ QSS = f"""
 QWidget#root {{ background:{render.BG}; }}
 QLabel#title {{ color:{render.TEXT}; font-family:Inter; font-size:13px; font-weight:600; }}
 QLabel#sub {{ color:{render.MUTED}; font-family:Inter; font-size:11px; }}
-QPushButton.flat {{ background:transparent; color:{render.MUTED}; border:none; border-radius:8px; padding:4px 8px; font-size:13px; }}
+QPushButton.flat {{ background:transparent; color:{render.MUTED}; border:1px solid transparent; border-radius:9px; padding:0; min-width:32px; max-width:32px; min-height:32px; max-height:32px; font-size:13px; }}
 QPushButton.flat:hover {{ background:{render.PANEL}; color:{render.TEXT}; }}
+QPushButton.flat:focus {{ border:1px solid {render.ACCENT}; color:{render.TEXT}; }}
+QPushButton.flat[on="true"] {{ color:{render.ACCENT}; background:#3a2a24; }}
+QPushButton:focus {{ outline:none; }}
+QPushButton#tab:hover {{ color:{render.TEXT}; background:#2e2d2b; }}
+QPushButton#tab:focus, QPushButton#chip:focus, QPushButton#mchip:focus, QPushButton#act:focus, QPushButton#tmpl:focus, QPushButton#ghost:focus, QPushButton#run:focus, QPushButton#warnbtn:focus {{ border:1px solid {render.ACCENT}; }}
+QLineEdit:focus {{ border:1px solid {render.ACCENT}; }}
+QFrame#composer[focus="true"] {{ border:1px solid {render.ACCENT}; }}
+QPushButton[sug="true"] {{ background:{render.PANEL}; color:{render.SOFT}; border:1px solid {render.BORDER}; border-radius:11px; padding:8px 12px; font-family:Inter; font-size:12px; text-align:left; }}
+QPushButton[sug="true"]:hover, QPushButton[sug="true"]:focus {{ border-color:{render.ACCENT}; color:{render.TEXT}; }}
 QTextBrowser {{ background:{render.BG}; border:none; color:{render.SOFT}; selection-background-color:{render.ACCENT}; }}
 QScrollBar:vertical {{ background:transparent; width:8px; margin:2px; }}
 QScrollBar::handle:vertical {{ background:#4a4945; border-radius:3px; min-height:28px; }}
@@ -207,6 +243,7 @@ class TaskRow(QWidget):
 
 class TasksPanel(QWidget):
     open_task = Signal(object)
+    toast = Signal(str, str, object)       # texto, rotulo da acao, funcao
 
     def __init__(self, mgr: TaskManager, cwd_provider):
         super().__init__()
@@ -225,7 +262,7 @@ class TasksPanel(QWidget):
         lay.addLayout(top); lay.addLayout(pr); lay.addLayout(self.tgrid)
         head = QHBoxLayout(); head.addWidget(self.stat, 1); head.addWidget(self.clear_b); lay.addLayout(head); lay.addWidget(self.list, 1)
         self.run_b.clicked.connect(self.submit); self.input.returnPressed.connect(self.submit)
-        self.clear_b.clicked.connect(mgr.clear_finished)
+        self.clear_b.clicked.connect(self.clear_done)
         mgr.changed.connect(self.refresh)
 
     def reload(self, projects):
@@ -244,6 +281,20 @@ class TasksPanel(QWidget):
             self.tgrid.addWidget(b, i // 2, i % 2)
         self.refresh()
 
+    def remove_task(self, tid: str):
+        t = next((x for x in self.mgr.tasks if x.id == tid), None)
+        finished = bool(t) and t.status in ("done", "failed", "canceled", "queued")
+        self.mgr.remove(tid)
+        if t and finished:
+            self.toast.emit("Tarefa removida", "Desfazer", lambda: self.mgr.restore([t]))
+        elif t:
+            self.toast.emit("Tarefa cancelada", "", None)
+
+    def clear_done(self):
+        gone = self.mgr.clear_finished()
+        if gone:
+            self.toast.emit(f"{len(gone)} tarefa{'s' if len(gone) != 1 else ''} removida{'s' if len(gone) != 1 else ''}", "Desfazer", lambda: self.mgr.restore(gone))
+
     def submit(self):
         text = self.input.text().strip()
         if text:
@@ -259,7 +310,7 @@ class TasksPanel(QWidget):
         order = {"waiting": 0, "running": 1, "queued": 2}
         for t in sorted(reversed(self.mgr.tasks), key=lambda t: order.get(t.status, 3)):
             it = QListWidgetItem(); it.setSizeHint(QSize(0, 56)); it.setFlags(Qt.ItemFlag.ItemIsEnabled)
-            row = TaskRow(t); row.clicked.connect(self.open_task); row.removed.connect(self.mgr.remove)
+            row = TaskRow(t); row.clicked.connect(self.open_task); row.removed.connect(self.remove_task)
             self.list.addItem(it); self.list.setItemWidget(it, row)
         if not self.mgr.tasks:
             e = QListWidgetItem("Nenhuma tarefa ainda. Escreva acima ou escolha um modelo."); e.setFlags(Qt.ItemFlag.NoItemFlags); self.list.addItem(e)
@@ -311,7 +362,21 @@ class HistoryPanel(QWidget):
         self.d_mem.clicked.connect(self._project_memory)
         self.d_term.clicked.connect(lambda: self.open_terminal.emit(self.current))
         lay.addWidget(self.search); lay.addLayout(tabs); lay.addWidget(self.back_b); lay.addWidget(self.detail); lay.addWidget(self.list, 1); lay.addWidget(self.tasks_panel, 1); lay.addWidget(self.plugins_panel, 1)
-        self.search.textChanged.connect(self.populate); self.list.itemClicked.connect(self._clicked)
+        self.search.textChanged.connect(self.populate); self.list.itemClicked.connect(self._clicked); self.list.itemActivated.connect(self._clicked)
+        self.search.installEventFilter(self); self.search.returnPressed.connect(self._first_item)
+
+    def eventFilter(self, obj, ev):
+        if obj is self.search and ev.type() == QEvent.Type.KeyPress and ev.key() == Qt.Key.Key_Down:
+            self._first_item(select_only=True); return True
+        return super().eventFilter(obj, ev)
+
+    def _first_item(self, select_only: bool = False):
+        for i in range(self.list.count()):
+            it = self.list.item(i)
+            if it.flags() & Qt.ItemFlag.ItemIsSelectable and it.data(Qt.ItemDataRole.UserRole):
+                self.list.setCurrentRow(i); self.list.setFocus()
+                if not select_only: self._clicked(it)
+                return
 
     def set_mode(self, mode: str):
         self.mode = mode; self.current = None; self.mem_filter = None; self.populate()
@@ -450,19 +515,21 @@ class ChatWindow(QWidget):
         tcol = QVBoxLayout(); tcol.setSpacing(0); tcol.addWidget(title); tcol.addWidget(self.sub)
         def flat(txt, tip):
             b = QPushButton(txt); b.setProperty("class", "flat"); b.setToolTip(tip); b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.setAccessibleName(tip.split("  (")[0]); b.setFocusPolicy(Qt.FocusPolicy.TabFocus)
             b.setStyleSheet("")  # usa a regra de classe
             return b
-        self.hist_b = flat("☰", "Chats, projetos e memórias")
-        new_b, term_b = flat("＋", "Novo chat"), flat(">_", "Abrir no terminal")
+        self.hist_b = flat("☰", "Chats, tarefas, projetos e plugins  (Ctrl+K)")
+        new_b, term_b = flat("＋", "Novo chat  (Ctrl+N)"), flat(">_", "Continuar no terminal")
         self.new_b, self.term_b = new_b, term_b
-        self.min_b, self.max_b, close_b = flat("—", "Minimizar"), flat("▢", "Maximizar"), flat("✕", "Fechar")
-        head = QHBoxLayout(); head.setContentsMargins(16, 12, 10, 4)
+        self.min_b, self.max_b, close_b = flat("—", "Minimizar  (Esc)"), flat("▢", "Maximizar"), flat("✕", "Fechar")
+        self.pin_b = flat("⊙", "Fixar aberto: não minimiza ao clicar fora"); self.pin_b.setCheckable(True)
+        head = QHBoxLayout(); head.setContentsMargins(12, 10, 10, 4); head.setSpacing(2)
         head.addWidget(self.hist_b); head.addLayout(tcol); head.addStretch()
-        for b in (new_b, term_b, self.min_b, self.max_b, close_b):
+        for b in (new_b, term_b, self.pin_b, self.min_b, self.max_b, close_b):
             head.addWidget(b)
 
         # conversa
-        self.view = QTextBrowser(); self.view.setOpenLinks(False); self.view.anchorClicked.connect(self._anchor)
+        self.view = QTextBrowser(); self.view.setOpenLinks(False); self.view.anchorClicked.connect(self._anchor); self.view.setAccessibleName("Conversa")
         self.doc: str | None = None
         self.view.document().setDocumentMargin(16)
         self.view.verticalScrollBar().valueChanged.connect(self._on_scroll)
@@ -480,9 +547,16 @@ class ChatWindow(QWidget):
         row.addWidget(self.spark_b, 0, Qt.AlignmentFlag.AlignBottom); row.addWidget(self.send_b, 0, Qt.AlignmentFlag.AlignBottom)
         lay = QVBoxLayout(self); lay.setContentsMargins(0, 0, 0, 0); lay.setSpacing(0)
         self.settings = settings or Settings.load()
+        self.toast = Toast(self)
         self.tasks = TaskManager(self.settings)
+        self.view.viewport().installEventFilter(self)
+        self.sug_box = QWidget(self.view.viewport()); sl = QVBoxLayout(self.sug_box); sl.setContentsMargins(0, 0, 0, 0); sl.setSpacing(6)
+        for label, prompt in SUGGESTIONS:
+            b = QPushButton(label); b.setProperty("sug", "true"); b.setCursor(Qt.CursorShape.PointingHandCursor); b.setAccessibleName(label)
+            b.clicked.connect(lambda _=False, pr=prompt, lb=label: self._send_text(pr, shown=lb)); sl.addWidget(b)
         self.history = HistoryPanel(self.settings, self.tasks, lambda: self.runner.cwd)
         self.history.open_task_sig.connect(self.open_task)
+        self.history.tasks_panel.toast.connect(lambda t, a, cb: self.toast.show_msg(t, a, cb))
         self.history.plugins_panel.changed.connect(self.runner.restart_next)
         QTimer.singleShot(2500, self.history.plugins_panel.preload)      # catalogo pronto antes de voce abrir a aba
         self.stack = QStackedWidget(); self.stack.addWidget(self.view); self.stack.addWidget(self.history)
@@ -517,6 +591,7 @@ class ChatWindow(QWidget):
         wl.addWidget(self.warn_txt, 1); wl.addWidget(self.warn_btn); wl.addWidget(wx)
         wx.clicked.connect(self._dismiss_warn); self.warn_btn.clicked.connect(self.handoff)
         self._warned = 0; self._handoff = False
+        self._pinned = False; self._unread = False; self._activity = ""; self._drag = None; self._drag_moved = False
         wrap.addWidget(self.warn_box); wrap.addWidget(self.att_box); wrap.addLayout(chips); wrap.addWidget(box)
         lay.addWidget(self.composer_wrap)
         self._collapsed = False; self._big = False
@@ -525,12 +600,20 @@ class ChatWindow(QWidget):
 
         new_b.clicked.connect(self.new_chat); term_b.clicked.connect(self.expand_terminal); close_b.clicked.connect(self.hide)
         self.spark_b.clicked.connect(self.improve_prompt); runner.usage.connect(self._on_usage)
+        for b_ in (self.model_b, self.chrome_b, self.mode_b, self.spark_b, self.send_b):
+            b_.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.model_b.clicked.connect(self._model_menu); self.mode_b.clicked.connect(self._mode_menu); self.chrome_b.clicked.connect(self._toggle_chrome)
         self._apply_to_runner()
         self.hist_b.clicked.connect(self.toggle_history)
         self.history.open_session.connect(self.open_session); self.history.new_chat_in.connect(self.new_chat_in)
         self.history.open_memory.connect(self.open_memory); self.history.open_terminal.connect(self.terminal_in)
         self.min_b.clicked.connect(self.toggle_minimize); self.max_b.clicked.connect(self.toggle_maximize)
+        self.comp_box = box
+        self.input.focus_changed.connect(self._composer_focus)
+        self.input.setAccessibleName("Mensagem para o Claude"); self.send_b.setAccessibleName("Enviar"); self.spark_b.setAccessibleName("Melhorar o prompt")
+        self.pin_b.toggled.connect(self._set_pin)
+        for seq, fn in (("Esc", self._escape), ("Ctrl+K", self.toggle_history), ("Ctrl+N", self.new_chat), ("Ctrl+L", lambda: self.input.setFocus())):
+            sc = QShortcut(QKeySequence(seq), self); sc.setContext(Qt.ShortcutContext.WindowShortcut); sc.activated.connect(fn)
         self.input.delegate.connect(self._delegate_input); self.input.submit.connect(self._send); self.send_b.clicked.connect(self._send_or_stop)
         self.input.textChanged.connect(self._on_text)
         runner.delta.connect(self._on_delta); runner.tool.connect(self._on_tool)
@@ -683,9 +766,10 @@ class ChatWindow(QWidget):
     def _label(self):
         proj = history.os.path.basename(self.runner.cwd.rstrip("/")) or self.runner.cwd
         if self.runner.busy:
-            st = "Respondendo…" if not self._first else "Pensando…"
+            st = (self._activity or "Respondendo…") if not self._first or self._activity else "Pensando…"
         elif self._collapsed:
-            st = "pronto" if self.messages else "clique para abrir"
+            draft = " · ✎ rascunho" if self.input.toPlainText().strip() else ""
+            st = ("● resposta pronta" if self._unread else "clique para abrir") + draft
         else:
             st = self.runner.session_id[:8] if self.runner.session_id else ""
         bits = [proj] + ([st] if st else [])
@@ -733,17 +817,44 @@ class ChatWindow(QWidget):
         self.stack.setCurrentIndex(0); self._stick = False; self._render(); self.view.verticalScrollBar().setValue(0)
 
     def _anchor(self, url: QUrl):
-        if url.scheme() == "pet":
+        if url.toString().startswith("pet:copy:"):
+            self._copy_message(int(url.toString().split(":")[-1]))
+        elif url.scheme() == "pet":
             self._enter_chat(); self._render()
         else:
             QDesktopServices.openUrl(url)
+
+    # ---- teclado, foco e fixar
+    def _composer_focus(self, on: bool):
+        self.comp_box.setProperty("focus", "true" if on else "false")
+        self.comp_box.style().unpolish(self.comp_box); self.comp_box.style().polish(self.comp_box)
+
+    def _set_pin(self, on: bool):
+        self._pinned = on
+        self.pin_b.setProperty("on", "true" if on else "false"); self.pin_b.style().unpolish(self.pin_b); self.pin_b.style().polish(self.pin_b)
+        self.pin_b.setToolTip("Fixado: não minimiza ao clicar fora (clique para soltar)" if on else "Fixar aberto: não minimiza ao clicar fora")
+        self.toast.show_msg("Chat fixado: fica aberto ao clicar fora" if on else "Chat solto: minimiza ao clicar fora", ms=2600)
+
+    def _escape(self):
+        """Esc: fecha o painel; senao tira o anexo; senao minimiza."""
+        if self.stack.currentIndex() == 1:
+            self.toggle_history()
+        elif self.att:
+            self.clear_attachment()
+        elif not self._collapsed:
+            self.toggle_minimize()
+
+    def _copy_message(self, i: int):
+        if 0 <= i < len(self.messages) and self.messages[i]["role"] == "assistant":
+            QApplication.clipboard().setText("\n\n".join(t for k, t in self.messages[i]["parts"] if k == "text").strip())
+            self.toast.show_msg("Resposta copiada", ms=1800)
 
     # ---- clicar fora minimiza; clicar na barra restaura
     def changeEvent(self, e):
         if e.type() == QEvent.Type.ActivationChange:
             if self.isActiveWindow():
                 self._was_active = True
-            elif self._was_active and self.settings.auto_minimize and self.isVisible() and not self._collapsed:
+            elif self._was_active and self.settings.auto_minimize and not self._pinned and self.isVisible() and not self._collapsed:
                 QTimer.singleShot(150, self._minimize_if_unfocused)
         super().changeEvent(e)
 
@@ -753,9 +864,27 @@ class ChatWindow(QWidget):
             self.toggle_minimize()
 
     def mousePressEvent(self, e):
-        if self._collapsed and e.button() == Qt.MouseButton.LeftButton:
-            self.toggle_minimize(); self.activateWindow(); return
+        if e.button() == Qt.MouseButton.LeftButton and (self._collapsed or e.position().y() < 58):
+            self._drag = e.globalPosition().toPoint() - self.frameGeometry().topLeft(); self._drag_moved = False; return
         super().mousePressEvent(e)
+
+    def mouseMoveEvent(self, e):
+        if self._drag is not None and e.buttons() & Qt.MouseButton.LeftButton:
+            pos = e.globalPosition().toPoint() - self._drag
+            if (pos - self.frameGeometry().topLeft()).manhattanLength() > 3:
+                self._drag_moved = True
+            if self._drag_moved:
+                self.move(pos)
+            return
+        super().mouseMoveEvent(e)
+
+    def mouseReleaseEvent(self, e):
+        if self._drag is not None:
+            moved, self._drag = self._drag_moved, None
+            if self._collapsed and not moved:
+                self.toggle_minimize(); self.activateWindow()          # clique na barra: restaura
+            return
+        super().mouseReleaseEvent(e)
 
     # ---- janela: minimizar / maximizar (a base fica no lugar, perto do bichinho)
     def _resize_anchored(self, w: int, h: int):
@@ -773,7 +902,12 @@ class ChatWindow(QWidget):
         for w in (self.stack, self.composer_wrap, self.new_b, self.term_b, self.max_b):
             w.setVisible(not c)
         self.hist_b.setVisible(not c)
-        self.min_b.setText("▭" if c else "—"); self.min_b.setToolTip("Restaurar" if c else "Minimizar")
+        self.min_b.setText("▭" if c else "—"); self.min_b.setToolTip("Restaurar" if c else "Minimizar  (Esc)")
+        self.pin_b.setVisible(not c)
+        if c:
+            self.setFocus(Qt.FocusReason.OtherFocusReason)           # sem anel de foco no botao de restaurar
+        if not c:
+            self._unread = False
         self.layout().setSizeConstraint(self.layout().SizeConstraint.SetNoConstraint)
         self._resize_anchored(*(self._size_min if c else (self._size_big if self._big else self._size_n)))
         self._label()
@@ -840,13 +974,13 @@ class ChatWindow(QWidget):
 
     def _on_started(self):
         self.status = "Pensando…"
-        self.send_b.setText("■"); self.send_b.setEnabled(True); self._label()
+        self.send_b.setText("■"); self.send_b.setEnabled(True); self._activity = ""; self.ctx_bar.set_busy(True); self._label()
         self.typing_changed.emit("thinking")
 
     def _on_tool(self, text: str):
         parts = self._cur()
         if parts is not None:
-            parts.append(("tool", text)); self.status = ""; self._schedule()
+            parts.append(("tool", text)); self.status = ""; self._activity = text; self._label(); self._schedule()
 
     def _on_delta(self, s: str):
         parts = self._cur()
@@ -854,7 +988,7 @@ class ChatWindow(QWidget):
             return
         if self._first:
             self._first = False; self.typing_changed.emit("typing"); self._label()
-        self.status = ""
+        self.status = ""; self._activity = "Respondendo…"
         if parts and parts[-1][0] == "text":
             parts[-1] = ("text", parts[-1][1] + s)
         else:
@@ -862,7 +996,9 @@ class ChatWindow(QWidget):
         self._schedule()
 
     def _on_finished(self, ok: bool):
-        self.status = "" if ok else "Interrompido"
+        self.status = "" if ok else "Interrompido"; self._activity = ""; self.ctx_bar.set_busy(False)
+        if ok and (self._collapsed or not self.isVisible()):
+            self._unread = True
         self.send_b.setText("↑"); self._on_text()
         self._label()
         self._render()
@@ -881,12 +1017,47 @@ class ChatWindow(QWidget):
         sb = self.view.verticalScrollBar()
         self._stick = v >= sb.maximum() - 24
 
+    LOGO_DIR = history.pathlib.Path(__file__).resolve().parent.parent / "assets" / "logo"
+
+    def _register_logo(self):
+        """Entrega o logo ao QTextDocument (o HTML usa spark-big e spark-small)."""
+        doc = self.view.document()
+        dpr = max(1.0, self.devicePixelRatioF())
+        for name, logical in (("spark-big", 64), ("spark-small", 14)):
+            px = int(round(logical * dpr))                  # tamanho fisico exato: desenha 1:1, sem reamostrar
+            img = QImage(str(self.LOGO_DIR / "claude-spark-1024.png")).scaled(px, px, Qt.AspectRatioMode.KeepAspectRatio,
+                                                                            Qt.TransformationMode.SmoothTransformation)
+            img.setDevicePixelRatio(dpr)
+            doc.addResource(QTextDocument.ResourceType.ImageResource, QUrl(name), img)
+
     def _render(self):
+        self._register_logo()
         sb = self.view.verticalScrollBar(); pos = sb.value()
         if self.doc is not None:
             self.view.setHtml(f'<body style="background-color:{render.BG}">{self.doc}</body>'); return
-        self.view.setHtml(render.conversation_html(self.messages, self.status) if self.messages else render.welcome_html())
+        self.view.setHtml(render.conversation_html(self.messages, self.status, self.runner.busy) if self.messages else render.welcome_html())
         sb.setValue(sb.maximum() if self._stick else pos)
+        self._place_suggestions(); QTimer.singleShot(0, self._place_suggestions)
+
+    def eventFilter(self, obj, ev):
+        if obj is self.view.viewport() and ev.type() == QEvent.Type.Resize:
+            QTimer.singleShot(0, self._place_suggestions)
+        return super().eventFilter(obj, ev)
+
+    def _place_suggestions(self):
+        show = not self.messages and self.doc is None and self.stack.currentIndex() == 0 and not self._collapsed
+        self.sug_box.setVisible(show)
+        if show:
+            w = min(self.view.viewport().width() - 40, 360)
+            self.sug_box.setGeometry((self.view.viewport().width() - w) // 2, 150, w, self.sug_box.sizeHint().height())
+            self.sug_box.raise_()
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        QTimer.singleShot(0, lambda: self.input.setFocus(Qt.FocusReason.OtherFocusReason) if not self._collapsed and self.stack.currentIndex() == 0 else None)
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e); self._place_suggestions(); self.toast.place()
 
     def show_near(self, x: int, y: int):
         scr = QApplication.screenAt(self.mapToGlobal(self.rect().center())) or QApplication.primaryScreen()
@@ -897,4 +1068,4 @@ class ChatWindow(QWidget):
         self._was_active = False
         self.show(); self.raise_(); self.activateWindow()
         if not self._collapsed:
-            self.input.setFocus()
+            self.input.setFocus(Qt.FocusReason.OtherFocusReason)

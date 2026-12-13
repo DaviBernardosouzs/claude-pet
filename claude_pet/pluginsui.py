@@ -32,6 +32,12 @@ class PluginService(QObject):
         env = QProcessEnvironment.systemEnvironment(); env.insert("CLAUDE_PET_CHILD", "1"); env.insert("NO_COLOR", "1"); p.setProcessEnvironment(env)
         self.busy += 1; self.busy_changed.emit(True)
         def fin(code, _s, p=p):
+            try:
+                self._fin(p, code, done, parse_json)
+            except RuntimeError:
+                pass                                    # o app fechou antes do processo terminar
+
+        def _unused(code, _s, p=p):
             out = bytes(p.readAllStandardOutput()).decode("utf-8", "replace").strip()
             err = bytes(p.readAllStandardError()).decode("utf-8", "replace").strip()
             self.busy -= 1; self.busy_changed.emit(self.busy > 0)
@@ -44,6 +50,17 @@ class PluginService(QObject):
         p.finished.connect(fin)
         p.start("claude", ["plugin", *args])
         p.closeWriteChannel()
+
+    def _fin(self, p, code, done, parse_json):
+        out = bytes(p.readAllStandardOutput()).decode("utf-8", "replace").strip()
+        err = bytes(p.readAllStandardError()).decode("utf-8", "replace").strip()
+        self.busy -= 1; self.busy_changed.emit(self.busy > 0)
+        data = None
+        if parse_json and code == 0:
+            try: data = json.loads(out)
+            except ValueError: code, err = 1, err or "resposta inválida do claude plugin"
+        if done: done(code == 0, data if parse_json else out, err)
+        p.deleteLater()
 
     def refresh(self, done=None):
         def got(ok, data, err):
