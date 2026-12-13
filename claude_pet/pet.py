@@ -5,6 +5,8 @@ from PySide6.QtGui import QAction, QCursor, QPainter
 from PySide6.QtWidgets import QApplication, QMenu, QWidget
 
 from . import sprites
+from .bridge import Bridge
+from .bubble import Bubble
 from .chat import ChatWindow, ClaudeRunner
 
 SCALE = 3.0            # pixels de tela por celula do sprite
@@ -14,6 +16,9 @@ SLEEP_AFTER_MS = 120_000
 FEET_PAD = 0           # o sprite encosta na borda de baixo do canvas
 IDLES = ["idle", "idle-breathe", "idle-look-around"]
 GAGS = ["reading", "thinking", "waiting-for-you"]
+# evento do hook do Claude Code -> (animacao, balao padrao, ms ate voltar ao normal)
+TOOL_ANIM = {"Read": "reading", "Grep": "reading", "Glob": "reading", "WebSearch": "reading", "WebFetch": "reading",
+             "Edit": "typing", "MultiEdit": "typing", "Write": "typing", "NotebookEdit": "typing", "Bash": "typing"}
 CHAT_ANIM = {"thinking": "thinking", "typing": "typing", "idle": "done", "error": "error"}
 
 class Pet(QWidget):
@@ -32,6 +37,9 @@ class Pet(QWidget):
         self.chat = ChatWindow(self.runner)
         self.chat.expand_terminal.connect(self.open_terminal)
         self.chat.typing_changed.connect(self._on_chat_state)
+        self.bubble = Bubble()
+        self.bridge = Bridge()
+        self.bridge.event.connect(self.on_claude_event)
         self.anim = sprites.get("greeting")
         self.anim_clock = QElapsedTimer(); self.anim_clock.start()
         self.mode = "greeting"        # greeting | idle | walk | follow | chat | sleep | drag
@@ -70,6 +78,25 @@ class Pet(QWidget):
         self.anim_clock.restart()
         self.mode_until = duration_ms if duration_ms is not None else 0
 
+    def on_claude_event(self, e: dict):
+        """Reage ao que um Claude Code (qualquer terminal) esta fazendo."""
+        if self.mode == "drag" or self.runner.busy:
+            return
+        self.last_activity.restart()
+        ev, text = e.get("event", ""), e.get("text", "")
+        if ev == "SessionStart":
+            self.set_mode("claude", "greeting", 3500); self.bubble.say("Claude Code aberto" + (f" em {e['cwd']}" if e.get("cwd") else ""), 3500)
+        elif ev == "UserPromptSubmit":
+            self.set_mode("claude", "thinking", 20000); self.bubble.say("Pensando…")
+        elif ev == "PreToolUse":
+            self.set_mode("claude", TOOL_ANIM.get(e.get("tool", ""), "thinking"), 20000); self.bubble.say(text or "Trabalhando…")
+        elif ev == "Notification":
+            self.set_mode("claude", "waiting-for-you", 120000); self.bubble.say(text or "Preciso de você", 20000)
+        elif ev == "Stop":
+            self.set_mode("claude", "done", 3500); self.bubble.say("Pronto!", 3500)
+        elif ev == "SessionEnd":
+            self.set_mode("claude", "idle", 1500); self.bubble.say("Até mais", 1500)
+
     def _on_chat_state(self, state: str):
         self.last_activity.restart()
         if state in ("thinking", "typing"):
@@ -99,6 +126,9 @@ class Pet(QWidget):
         if self.mode == "chat":
             if self.mode_until and elapsed_mode > self.mode_until:
                 self.set_mode("idle", "waiting-for-you" if chat_open else "idle")
+        elif self.mode == "claude":
+            if elapsed_mode > self.mode_until:
+                self.set_mode("idle", "idle", 1500)
         elif self.mode == "sleep":
             pass
         elif self.last_activity.elapsed() > SLEEP_AFTER_MS and not self.follow:
@@ -122,6 +152,11 @@ class Pet(QWidget):
             if elapsed_mode > max(self.mode_until, 1):
                 self._pick_next()
         self._place_ground()
+        if self.bubble.isVisible():
+            if self.mode not in ("claude",) and not self.bubble.hide_timer.isActive():
+                self.bubble.hide()
+            else:
+                self.bubble.follow(self.geometry())
         self.update()
 
     # ---- desenho

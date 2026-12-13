@@ -9,6 +9,29 @@ uv run claude-pet
 ```
 No Wayland (KDE) roda via XWayland (`QT_QPA_PLATFORM=xcb`) para poder se posicionar livremente.
 
+## Conectado ao Claude Code
+O pet reage ao que qualquer Claude Code seu está fazendo, em qualquer terminal:
+```bash
+uv run claude-pet install-hooks     # liga (backup em ~/.claude/settings.json.bak-claude-pet)
+uv run claude-pet status            # mostra quais hooks estão ligados
+uv run claude-pet uninstall-hooks   # desliga
+```
+`claude_pet/hook.py` (só biblioteca padrão, sempre sai com 0 e não imprime nada) envia cada evento por um socket
+unix de uso exclusivo seu (`$XDG_RUNTIME_DIR/claude-pet.sock`). Vai só o nome da ferramenta e um trecho curto
+(arquivo ou comando), nunca conteúdo. Sem o pet aberto, o hook é um no-op.
+
+| Evento | Pet |
+|---|---|
+| `UserPromptSubmit` | pensando, balão "Pensando…" |
+| `PreToolUse` Read/Grep/Glob/Web | lendo sob o livro, "Lendo env.ts" |
+| `PreToolUse` Edit/Write/Bash | digitando no notebook, "$ npm test" |
+| `Notification` | acena, mostra o aviso (Claude precisa de você) |
+| `Stop` | comemora, "Pronto!" |
+| `SessionStart`/`SessionEnd` | cumprimenta / se despede |
+
+Sessões do Claude Code já abertas só enviam eventos depois de reiniciadas. O chat do próprio pet não dispara o pet
+(`CLAUDE_PET_CHILD`).
+
 ## Uso
 - Clique no bichinho: abre/fecha o mini chat (`claude -p` em streaming, mantém a sessão).
 - Arrastar: move; ao soltar ele volta ao chão.

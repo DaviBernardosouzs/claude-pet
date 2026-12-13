@@ -1,6 +1,6 @@
 """Mini chat: roda `claude -p` em streaming e mostra a resposta."""
 import json, shutil
-from PySide6.QtCore import QObject, QProcess, Signal, Qt
+from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, Signal, Qt
 from PySide6.QtWidgets import (QApplication, QHBoxLayout, QLineEdit, QPlainTextEdit,
                                QPushButton, QVBoxLayout, QWidget)
 
@@ -33,6 +33,7 @@ class ClaudeRunner(QObject):
         self._buf, self._got_text = "", False
         p = self._proc = QProcess(self)
         p.setWorkingDirectory(self.cwd)
+        env = QProcessEnvironment.systemEnvironment(); env.insert("CLAUDE_PET_CHILD", "1"); p.setProcessEnvironment(env)
         p.readyReadStandardOutput.connect(self._read)
         p.finished.connect(self._done)
         p.start("claude", args)
