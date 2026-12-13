@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (QApplication, QHBoxLayout, QLabel, QPlainTextEdit
 from . import history, render, sprites
 from .runner import ClaudeRunner, RunnerAsk
 from .tasks import Task, TaskManager, templates
+from .pluginsui import PluginsPanel
 from .hook import describe
 
 ACTIONS = [
@@ -67,7 +68,7 @@ QScrollBar::handle:vertical:hover {{ background:#5c5b56; }}
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height:0; }}
 QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background:transparent; }}
 QLineEdit#search {{ background:{render.PANEL}; border:1px solid {render.BORDER}; border-radius:12px; padding:7px 12px; color:{render.TEXT}; font-family:Inter; font-size:12px; }}
-QPushButton#tab {{ background:transparent; color:{render.MUTED}; border:none; border-radius:10px; padding:5px 8px; font-family:Inter; font-size:12px; }}
+QPushButton#tab {{ background:transparent; color:{render.MUTED}; border:none; border-radius:10px; padding:5px 6px; font-family:Inter; font-size:11px; }}
 QPushButton#tab:checked {{ background:{render.PANEL}; color:{render.TEXT}; }}
 QListWidget {{ background:{render.BG}; border:none; outline:none; font-family:Inter; font-size:12px; }}
 QListWidget::item {{ padding:8px 10px; border-radius:10px; color:{render.SOFT}; }}
@@ -362,12 +363,13 @@ class HistoryPanel(QWidget):
         self.custom = CustomizePanel(settings)
         self.tasks_panel = TasksPanel(mgr, cwd_provider)
         self.tasks_panel.open_task.connect(self.open_task_sig)
+        self.plugins_panel = PluginsPanel()
         self.mode = "tasks"                 # tasks | recent | projects | memory | custom
         self.current = None                 # projeto aberto na aba Projetos
         self.search = QLineEdit(); self.search.setObjectName("search"); self.search.setPlaceholderText("Buscar…")
         self.tabs = {}
         tabs = QHBoxLayout()
-        for key, label in (("tasks", "Tarefas"), ("recent", "Recentes"), ("projects", "Projetos"), ("memory", "Memória"), ("custom", "Personalizar")):
+        for key, label in (("tasks", "Tarefas"), ("recent", "Recentes"), ("projects", "Projetos"), ("memory", "Memória"), ("plugins", "Plugins"), ("custom", "Personalizar")):
             b = QPushButton(label); b.setObjectName("tab"); b.setCheckable(True); b.setCursor(Qt.CursorShape.PointingHandCursor)
             b.clicked.connect(lambda _=False, k=key: self.set_mode(k)); self.tabs[key] = b; tabs.addWidget(b)
         tabs.addStretch()
@@ -393,7 +395,7 @@ class HistoryPanel(QWidget):
         self.d_new.clicked.connect(lambda: self.new_chat_in.emit(self.current))
         self.d_mem.clicked.connect(self._project_memory)
         self.d_term.clicked.connect(lambda: self.open_terminal.emit(self.current))
-        lay.addWidget(self.search); lay.addLayout(tabs); lay.addWidget(self.back_b); lay.addWidget(self.detail); lay.addWidget(self.list, 1); lay.addWidget(self.custom, 1); lay.addWidget(self.tasks_panel, 1)
+        lay.addWidget(self.search); lay.addLayout(tabs); lay.addWidget(self.back_b); lay.addWidget(self.detail); lay.addWidget(self.list, 1); lay.addWidget(self.custom, 1); lay.addWidget(self.tasks_panel, 1); lay.addWidget(self.plugins_panel, 1)
         self.search.textChanged.connect(self.populate); self.list.itemClicked.connect(self._clicked)
 
     def set_mode(self, mode: str):
@@ -449,9 +451,11 @@ class HistoryPanel(QWidget):
         q = self.search.text().strip().lower()
         for k, b in self.tabs.items():
             b.setChecked(k == self.mode)
-        is_custom, is_tasks = self.mode == "custom", self.mode == "tasks"
-        self.custom.setVisible(is_custom); self.tasks_panel.setVisible(is_tasks)
-        self.list.setVisible(not (is_custom or is_tasks)); self.search.setVisible(not (is_custom or is_tasks))
+        is_custom, is_tasks, is_plugins = self.mode == "custom", self.mode == "tasks", self.mode == "plugins"
+        self.custom.setVisible(is_custom); self.tasks_panel.setVisible(is_tasks); self.plugins_panel.setVisible(is_plugins)
+        self.list.setVisible(not (is_custom or is_tasks or is_plugins)); self.search.setVisible(not (is_custom or is_tasks or is_plugins))
+        if is_plugins:
+            self.detail.hide(); self.back_b.hide(); return
         if is_custom or is_tasks:
             self.detail.hide(); self.back_b.hide()
             if is_custom: self.custom.sync()
@@ -565,6 +569,7 @@ class ChatWindow(QWidget):
         self.tasks = TaskManager(self.settings)
         self.history = HistoryPanel(self.settings, self.tasks, lambda: self.runner.cwd)
         self.history.open_task_sig.connect(self.open_task)
+        self.history.plugins_panel.changed.connect(self.runner.restart_next)
         self.history.custom.changed.connect(self.settings_changed)
         self.stack = QStackedWidget(); self.stack.addWidget(self.view); self.stack.addWidget(self.history)
         self.ctx_bar = CtxBar()

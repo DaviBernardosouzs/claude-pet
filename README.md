@@ -9,6 +9,17 @@ uv run claude-pet
 ```
 No Wayland (KDE) roda via XWayland (`QT_QPA_PLATFORM=xcb`) para poder se posicionar livremente.
 
+## Plugins do Claude Code
+No chat, `☰` > **Plugins**. Tudo vai pelo `claude plugin` (a fonte oficial), então vale o mesmo que o `/plugin` do terminal:
+- **Instalados:** os seus plugins, com versão e origem; **liga/desliga** com um clique; `⋯` > *Ver detalhes e custo em tokens*
+  (skills, agentes, hooks e MCPs que o plugin traz e quanto ele pesa no contexto), *Atualizar* e *Desinstalar*. Os marcados
+  *sincronizado* vêm da sua conta e são só de leitura.
+- **Descobrir:** busca nos plugins de todos os marketplaces (mais de 5 mil), com filtro por marketplace, ordenados por instalações.
+  **Instalar pede dupla confirmação**, porque plugin roda código na sua máquina: instale só de fontes que você confia.
+- **Marketplaces:** adicionar (`owner/repo` ou URL), atualizar todos e remover.
+- O chat do pet reinicia o `claude` dele quando algo muda, e o próximo envio já usa o plugin novo. Terminais já abertos precisam ser
+  reiniciados.
+
 ## Eficiência: use o Claude melhor e gaste menos
 - **Medidor de contexto e custo:** uma barra fina sob o cabeçalho do chat (verde, âmbar, vermelha) mostra quanto da janela do modelo já
   foi usada, e o cabeçalho mostra «34% do contexto · US$ 0,12». Os números vêm do próprio Claude Code (tokens de entrada e cache,
