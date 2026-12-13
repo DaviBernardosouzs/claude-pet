@@ -1,11 +1,12 @@
 """Aba Plugins: gerencia os plugins do Claude Code pelo proprio `claude plugin` (a fonte oficial)."""
-import json
+import json, os, pathlib, time
 from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QSize, QTimer, Qt, Signal
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu,
                                QPushButton, QStackedWidget, QTextBrowser, QToolButton, QVBoxLayout, QWidget)
 
 from . import render
 
+KNOWN = pathlib.Path.home() / ".claude" / "plugins" / "known_marketplaces.json"
 AV = ["#d97757", "#6a9bcc", "#8aa56b", "#b49fcc", "#c9a24d", "#d98aa0", "#5fb3a5"]
 
 def _avatar(name: str, size: int = 34) -> QLabel:
@@ -72,6 +73,9 @@ class PluginsPanel(QWidget):
         self.sub = "installed"
         self.confirm_id = None              # id aguardando a segunda confirmacao (instalar/desinstalar)
         self.loaded = False
+        self.loading = False
+        self.error = ""
+        self.loaded_at = 0.0
         # sub-abas
         self.sb = {}
         sub = QHBoxLayout(); sub.setSpacing(4)
@@ -83,7 +87,9 @@ class PluginsPanel(QWidget):
         sub.addWidget(self.reload_b)
         self.search = QLineEdit(); self.search.setObjectName("search"); self.search.setPlaceholderText("Buscar plugins…")
         self.market = QComboBox(); self.market.hide()
-        srow = QHBoxLayout(); srow.setSpacing(6); srow.addWidget(self.search, 1); srow.addWidget(self.market)
+        self.refresh_b = QPushButton("Atualizar"); self.refresh_b.setObjectName("ghost"); self.refresh_b.setCursor(Qt.CursorShape.PointingHandCursor); self.refresh_b.hide()
+        self.refresh_b.setToolTip("Baixa de novo os catálogos dos marketplaces")
+        srow = QHBoxLayout(); srow.setSpacing(6); srow.addWidget(self.search, 1); srow.addWidget(self.market); srow.addWidget(self.refresh_b)
         self.list = QListWidget(); self.list.setVerticalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
         self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         # adicionar marketplace
@@ -99,19 +105,46 @@ class PluginsPanel(QWidget):
         lay.addLayout(sub); lay.addLayout(srow); lay.addWidget(self.mrow); lay.addWidget(self.list, 1); lay.addWidget(self.info); lay.addWidget(self.status)
         self.search.textChanged.connect(self.populate); self.market.currentIndexChanged.connect(self.populate)
         self.reload_b.clicked.connect(self.reload)
-        self.add_b.clicked.connect(self.add_market); self.upd_b.clicked.connect(self.update_markets)
+        self.add_b.clicked.connect(self.add_market); self.upd_b.clicked.connect(self.update_markets); self.refresh_b.clicked.connect(self.update_markets)
         self.svc.busy_changed.connect(lambda b: self.status.setText("Trabalhando…") if b else None)
         self._timer = QTimer(self, singleShot=True, interval=6000); self._timer.timeout.connect(self._drop_confirm)
 
     # ---- dados
     def reload(self):
-        self.status.setText("Carregando plugins…")
-        self.svc.refresh(lambda ok, err: (self.populate_market_combo(), self.populate(), self.status.setText("" if ok else "Erro: " + err[:200])))
+        """Carrega instalados + catalogo (marketplaces) de forma assincrona."""
+        if self.loading:
+            return
+        self.loading = True; self.error = ""
+        self.status.setText("Carregando o marketplace…"); self.populate()
+        def done(ok, err):
+            self.loading = False; self.loaded = ok; self.error = "" if ok else (err or "falha ao consultar o claude plugin")
+            if ok: self.loaded_at = time.time()
+            self.populate_market_combo(); self.populate()
+            if not ok:
+                self.status.setText("Erro: " + self.error[:200])
+            elif self.status.text().startswith("Carregando"):
+                self.status.setText("")                # nao apaga mensagens de instalar/desligar
+        self.svc.refresh(done)
+
+    def preload(self):
+        """Chamado ao abrir o pet: o catalogo ja esta pronto quando voce abrir a aba."""
+        if not self.loaded:
+            self.reload()
 
     def showEvent(self, e):
         super().showEvent(e)
-        if not self.loaded:
-            self.loaded = True; self.reload()
+        if not self.loaded or time.time() - self.loaded_at > 600:     # recarrega se tiver mais de 10 min
+            self.reload()
+
+    def market_age(self) -> str:
+        try:
+            import datetime as dt
+            d = json.loads(KNOWN.read_text())
+            ts = max(dt.datetime.fromisoformat(v["lastUpdated"].replace("Z", "+00:00")).timestamp() for v in d.values() if "lastUpdated" in v)
+        except (OSError, ValueError, KeyError):
+            return ""
+        days = int((time.time() - ts) // 86400)
+        return "atualizado hoje" if days < 1 else f"atualizado há {days} d"
 
     def set_sub(self, key: str):
         self.sub = key; self.confirm_id = None; self.info.hide(); self.populate()
@@ -127,10 +160,14 @@ class PluginsPanel(QWidget):
     # ---- listas
     def populate(self):
         for k, b in self.sb.items(): b.setChecked(k == self.sub)
-        self.market.setVisible(self.sub == "discover"); self.search.setVisible(self.sub != "markets"); self.mrow.setVisible(self.sub == "markets")
+        self.market.setVisible(self.sub == "discover"); self.refresh_b.setVisible(self.sub == "discover"); self.search.setVisible(self.sub != "markets"); self.mrow.setVisible(self.sub == "markets")
         sb = self.list.verticalScrollBar(); pos = sb.value()
         self.list.clear()
         q = self.search.text().strip().lower()
+        if self.loading and not self.svc.installed and not self.svc.available:
+            e = QListWidgetItem("⏳  Carregando o marketplace…"); e.setFlags(Qt.ItemFlag.NoItemFlags); self.list.addItem(e); return
+        if self.error and not self.svc.available:
+            e = QListWidgetItem("✕  Não consegui carregar o marketplace.\n" + self.error[:160] + "\nClique em ↻ para tentar de novo."); e.setFlags(Qt.ItemFlag.NoItemFlags); self.list.addItem(e); return
         if self.sub == "installed": self._installed(q)
         elif self.sub == "discover": self._discover(q)
         else: self._markets()
@@ -186,6 +223,11 @@ class PluginsPanel(QWidget):
         rows.sort(key=lambda a: (-(a.get("installCount") or 0), a["name"]))
         total = len(rows)
         self.sb["discover"].setText("Descobrir")
+        age = self.market_age()
+        head = QListWidgetItem(f"MARKETPLACE  ·  {len(self.svc.available):,} plugins".replace(",", ".") + (f"  ·  {age}" if age else "")
+                               + ("" if q else "  ·  em destaque: os mais instalados"))
+        f = head.font(); f.setPointSizeF(8.5); f.setBold(True); head.setFont(f); head.setForeground(Qt.GlobalColor.gray)
+        head.setFlags(Qt.ItemFlag.ItemIsEnabled); self.list.addItem(head)
         for a in rows[:60]:
             pid = a["pluginId"]
             row = Row(a); row.clicked.connect(lambda x: None)
@@ -228,9 +270,10 @@ class PluginsPanel(QWidget):
     # ---- acoes
     def _done(self, what: str):
         def cb(ok, out, err):
-            msg = (out or "").strip().splitlines()[-1:] if ok else [("Erro: " + (err or out or "falhou"))[:240]]
-            self.status.setText(("✓ " if ok else "") + (what if ok and not msg else (msg[0] if msg else what)))
+            msg = (out or "").strip().splitlines()[-1:] if ok else [("✕ Não deu certo: " + " ".join((err or out or "falhou").split()))[:260]]
+            self.loading = False
             self.reload()
+            self.status.setText(("✓ " + what + (" · " + msg[0] if msg else "") + ". O chat do pet já usa; reinicie terminais abertos.") if ok else msg[0])
             if ok: self.changed.emit()
         return cb
 

@@ -570,6 +570,7 @@ class ChatWindow(QWidget):
         self.history = HistoryPanel(self.settings, self.tasks, lambda: self.runner.cwd)
         self.history.open_task_sig.connect(self.open_task)
         self.history.plugins_panel.changed.connect(self.runner.restart_next)
+        QTimer.singleShot(2500, self.history.plugins_panel.preload)      # catalogo pronto antes de voce abrir a aba
         self.history.custom.changed.connect(self.settings_changed)
         self.stack = QStackedWidget(); self.stack.addWidget(self.view); self.stack.addWidget(self.history)
         self.ctx_bar = CtxBar()

@@ -14,7 +14,9 @@ No chat, `☰` > **Plugins**. Tudo vai pelo `claude plugin` (a fonte oficial), e
 - **Instalados:** os seus plugins, com versão e origem; **liga/desliga** com um clique; `⋯` > *Ver detalhes e custo em tokens*
   (skills, agentes, hooks e MCPs que o plugin traz e quanto ele pesa no contexto), *Atualizar* e *Desinstalar*. Os marcados
   *sincronizado* vêm da sua conta e são só de leitura.
-- **Descobrir:** busca nos plugins de todos os marketplaces (mais de 5 mil), com filtro por marketplace, ordenados por instalações.
+- **Descobrir:** o catálogo é **carregado ao abrir o pet** (fica pronto antes de você abrir a aba) e recarregado se tiver mais de 10 min.
+  Mostra «5.061 plugins · atualizado há N d» e os mais instalados em destaque; busca nos marketplaces (mais de 5 mil), com filtro por
+  marketplace. O botão **Atualizar** baixa de novo os catálogos (`claude plugin marketplace update`), e há aviso de carregando e de erro.
   **Instalar pede dupla confirmação**, porque plugin roda código na sua máquina: instale só de fontes que você confia.
 - **Marketplaces:** adicionar (`owner/repo` ou URL), atualizar todos e remover.
 - O chat do pet reinicia o `claude` dele quando algo muda, e o próximo envio já usa o plugin novo. Terminais já abertos precisam ser
