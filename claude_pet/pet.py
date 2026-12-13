@@ -176,6 +176,8 @@ class Pet(QWidget):
             if elapsed_mode > max(self.mode_until, 1):
                 self._pick_next()
         self._place_ground()
+        if self.chat.isVisible() and self.chat._collapsed:
+            self.chat.dock(self.geometry())
         if self.bubble.isVisible():
             if self.mode not in ("claude",) and not self.bubble.hide_timer.isActive():
                 self.bubble.hide()

@@ -330,6 +330,7 @@ class ChatWindow(QWidget):
             return b
         self.hist_b = flat("☰", "Chats, projetos e memórias")
         new_b, term_b = flat("＋", "Novo chat"), flat(">_", "Abrir no terminal")
+        self.new_b, self.term_b = new_b, term_b
         self.min_b, self.max_b, close_b = flat("—", "Minimizar"), flat("▢", "Maximizar"), flat("✕", "Fechar")
         head = QHBoxLayout(); head.setContentsMargins(16, 12, 10, 4)
         head.addWidget(self.hist_b); head.addLayout(tcol); head.addStretch()
@@ -359,7 +360,7 @@ class ChatWindow(QWidget):
         self._collapsed = False; self._big = False
         self._was_active = False       # so minimiza ao perder o foco depois de ter tido
         self.auto_minimize = True
-        self._size_n = (440, 600); self._size_big = (720, 840); self._size_min = (440, 56)
+        self._size_n = (440, 600); self._size_big = (720, 840); self._size_min = (440, 54)
 
         new_b.clicked.connect(self.new_chat); term_b.clicked.connect(self.expand_terminal); close_b.clicked.connect(self.hide)
         self.hist_b.clicked.connect(self.toggle_history)
@@ -389,8 +390,13 @@ class ChatWindow(QWidget):
 
     def _label(self):
         proj = history.os.path.basename(self.runner.cwd.rstrip("/")) or self.runner.cwd
-        sid = f" · {self.runner.session_id[:8]}" if self.runner.session_id else ""
-        self.sub.setText(proj + sid)
+        if self.runner.busy:
+            st = "Respondendo…" if not self._first else "Pensando…"
+        elif self._collapsed:
+            st = "pronto" if self.messages else "clique para abrir"
+        else:
+            st = self.runner.session_id[:8] if self.runner.session_id else ""
+        self.sub.setText(f"{proj} · {st}" if st else proj)
 
     def open_session(self, project, session):
         self.runner.cancel()
@@ -450,13 +456,26 @@ class ChatWindow(QWidget):
 
     def toggle_minimize(self):
         self._collapsed = not self._collapsed
-        self.view.setVisible(not self._collapsed); self.composer_wrap.setVisible(not self._collapsed)
-        self.min_b.setText("▭" if self._collapsed else "—")
-        if not self._collapsed:
-            self._was_active = False; self.activateWindow(); self.min_b.setToolTip("Restaurar" if self._collapsed else "Minimizar")
-        self._resize_anchored(*(self._size_min if self._collapsed else (self._size_big if self._big else self._size_n)))
-        if not self._collapsed:
+        c = self._collapsed
+        for w in (self.stack, self.composer_wrap, self.new_b, self.term_b, self.max_b):
+            w.setVisible(not c)
+        self.hist_b.setVisible(not c)
+        self.min_b.setText("▭" if c else "—"); self.min_b.setToolTip("Restaurar" if c else "Minimizar")
+        self.layout().setSizeConstraint(self.layout().SizeConstraint.SetNoConstraint)
+        self._resize_anchored(*(self._size_min if c else (self._size_big if self._big else self._size_n)))
+        self._label()
+        if not c:
+            self._was_active = False; self.activateWindow()
             self._render(); self.input.setFocus()
+
+    def dock(self, pet_geo):
+        """Barra minimizada acompanha o bichinho (fica logo acima dele)."""
+        scr = QApplication.screenAt(pet_geo.center()) or QApplication.primaryScreen()
+        g = scr.availableGeometry()
+        x = min(max(g.left(), pet_geo.center().x() - self.width() // 2), g.right() - self.width())
+        y = max(g.top(), pet_geo.top() + 40 - self.height())
+        if (x, y) != (self.x(), self.y()):
+            self.move(x, y)
 
     def toggle_maximize(self):
         if self._collapsed:
@@ -497,7 +516,7 @@ class ChatWindow(QWidget):
 
     def _on_started(self):
         self.status = "Pensando…"
-        self.send_b.setText("■"); self.send_b.setEnabled(True)
+        self.send_b.setText("■"); self.send_b.setEnabled(True); self._label()
         self.typing_changed.emit("thinking")
 
     def _on_tool(self, text: str):
@@ -510,7 +529,7 @@ class ChatWindow(QWidget):
         if parts is None:
             return
         if self._first:
-            self._first = False; self.typing_changed.emit("typing")
+            self._first = False; self.typing_changed.emit("typing"); self._label()
         self.status = ""
         if parts and parts[-1][0] == "text":
             parts[-1] = ("text", parts[-1][1] + s)
