@@ -113,6 +113,17 @@ QPushButton#send:disabled {{ background:#4a4945; color:#8a8880; }}
 QPushButton#send:hover:!disabled {{ background:#e8896a; }}
 """
 
+def _bucket(ts: float) -> str:
+    import datetime as dt
+    d = (dt.date.today() - dt.date.fromtimestamp(ts)).days
+    if d <= 0: return "Hoje"
+    if d == 1: return "Ontem"
+    if d <= 7: return "Últimos 7 dias"
+    if d <= 30: return "Últimos 30 dias"
+    return "Mais antigos"
+
+BUCKETS = ["Hoje", "Ontem", "Últimos 7 dias", "Últimos 30 dias", "Mais antigos"]
+
 class HistoryPanel(QWidget):
     open_session = Signal(object, object)   # projeto, sessao
     new_chat_in = Signal(object)            # projeto
@@ -121,48 +132,79 @@ class HistoryPanel(QWidget):
     def __init__(self):
         super().__init__()
         self.projects: list = []
-        self.search = QLineEdit(); self.search.setObjectName("search"); self.search.setPlaceholderText("Buscar chats e projetos…")
-        self.chats_b = QPushButton("Chats"); self.mem_b = QPushButton("Memória")
-        for b in (self.chats_b, self.mem_b):
-            b.setObjectName("tab"); b.setCheckable(True); b.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.chats_b.setChecked(True)
-        tabs = QHBoxLayout(); tabs.addWidget(self.chats_b); tabs.addWidget(self.mem_b); tabs.addStretch()
+        self.mode = "recent"                # recent | projects | memory
+        self.current = None                 # projeto aberto na aba Projetos
+        self.search = QLineEdit(); self.search.setObjectName("search"); self.search.setPlaceholderText("Buscar…")
+        self.tabs = {}
+        tabs = QHBoxLayout()
+        for key, label in (("recent", "Recentes"), ("projects", "Projetos"), ("memory", "Memória")):
+            b = QPushButton(label); b.setObjectName("tab"); b.setCheckable(True); b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.clicked.connect(lambda _=False, k=key: self.set_mode(k)); self.tabs[key] = b; tabs.addWidget(b)
+        tabs.addStretch()
         self.list = QListWidget(); self.list.setVerticalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
         self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff); self.list.setTextElideMode(Qt.TextElideMode.ElideRight)
         lay = QVBoxLayout(self); lay.setContentsMargins(14, 6, 14, 10); lay.setSpacing(8)
         lay.addWidget(self.search); lay.addLayout(tabs); lay.addWidget(self.list, 1)
-        self.chats_b.clicked.connect(lambda: self._tab(True)); self.mem_b.clicked.connect(lambda: self._tab(False))
         self.search.textChanged.connect(self.populate); self.list.itemClicked.connect(self._clicked)
 
-    def _tab(self, chats: bool):
-        self.chats_b.setChecked(chats); self.mem_b.setChecked(not chats); self.populate()
+    def set_mode(self, mode: str):
+        self.mode = mode; self.current = None; self.populate()
 
     def reload(self):
         self.projects = history.projects(); self.populate()
 
+    def _head(self, text: str):
+        h = QListWidgetItem(text)
+        f = h.font(); f.setPointSizeF(8.5); f.setBold(True); h.setFont(f)
+        h.setForeground(Qt.GlobalColor.gray); h.setFlags(Qt.ItemFlag.ItemIsEnabled); self.list.addItem(h)
+
+    def _action(self, text: str, data):
+        a = QListWidgetItem(text); a.setData(Qt.ItemDataRole.UserRole, data); a.setForeground(Qt.GlobalColor.white); self.list.addItem(a)
+
+    def _session_rows(self, rows, with_project: bool):
+        """rows = [(projeto, sessao)] ja ordenadas; agrupa por Hoje/Ontem/..."""
+        groups = {b: [] for b in BUCKETS}
+        for pr, sess in rows:
+            groups[_bucket(sess.mtime)].append((pr, sess))
+        for b in BUCKETS:
+            if not groups[b]:
+                continue
+            self._head(b.upper())
+            for pr, sess in groups[b][:60]:
+                sub = f"{pr.name} · {history.ago(sess.mtime)}" if with_project else history.ago(sess.mtime)
+                it = QListWidgetItem(f"{sess.title[:70]}\n{sub}"); it.setData(Qt.ItemDataRole.UserRole, ("session", pr, sess))
+                self.list.addItem(it)
+
     def populate(self):
-        q = self.search.text().strip().lower(); chats = self.chats_b.isChecked()
+        q = self.search.text().strip().lower()
+        for k, b in self.tabs.items():
+            b.setChecked(k == self.mode)
         self.list.clear()
-        for pr in self.projects:
-            rows = []
-            if chats:
-                rows = [s for s in pr.sessions if not q or q in s.title.lower() or q in pr.name.lower()]
-                if not rows and q and q not in pr.name.lower():
+        home = str(history.pathlib.Path.home())
+        if self.mode == "recent":
+            rows = sorted(((pr, s) for pr in self.projects for s in pr.sessions
+                           if not q or q in s.title.lower() or q in pr.name.lower()), key=lambda t: t[1].mtime, reverse=True)
+            self._session_rows(rows[:300], True)
+        elif self.mode == "projects" and self.current is None:
+            self._head("PROJETOS")
+            for pr in self.projects:
+                if q and q not in pr.name.lower() and q not in pr.cwd.lower():
                     continue
-            else:
+                it = QListWidgetItem(f"{pr.name}\n{pr.cwd.replace(home, '~')} · {len(pr.sessions)} {'chat' if len(pr.sessions) == 1 else 'chats'} · {history.ago(pr.latest) if pr.latest else 'sem chats'}")
+                it.setData(Qt.ItemDataRole.UserRole, ("project", pr)); self.list.addItem(it)
+        elif self.mode == "projects":
+            pr = self.current
+            self._action("←  Todos os projetos", ("back",))
+            self._head(f"{pr.name.upper()}   ·   {pr.cwd.replace(home, '~')}")
+            self._action("＋  Novo chat neste projeto", ("new", pr))
+            rows = [(pr, s) for s in pr.sessions if not q or q in s.title.lower()]
+            self._session_rows(rows, False)
+        else:
+            for pr in self.projects:
                 rows = [m for m in pr.memory if not q or q in m[0].lower() or q in pr.name.lower()]
                 if not rows:
                     continue
-            h = QListWidgetItem(f"{pr.name.upper()}   ·   {pr.cwd.replace(str(history.pathlib.Path.home()), '~')}")
-            f = h.font(); f.setPointSizeF(8.5); f.setBold(True); h.setFont(f)
-            h.setForeground(Qt.GlobalColor.gray); h.setFlags(Qt.ItemFlag.ItemIsEnabled); self.list.addItem(h)
-            if chats:
-                n = QListWidgetItem("＋  Novo chat neste projeto"); n.setData(Qt.ItemDataRole.UserRole, ("new", pr))
-                n.setForeground(Qt.GlobalColor.white); self.list.addItem(n)
-                for sess in rows[:12]:
-                    it = QListWidgetItem(f"{sess.title[:70]}\n{history.ago(sess.mtime)}"); it.setData(Qt.ItemDataRole.UserRole, ("session", pr, sess))
-                    self.list.addItem(it)
-            else:
+                self._head(f"{pr.name.upper()}   ·   {pr.cwd.replace(home, '~')}")
                 for title, path in rows:
                     it = QListWidgetItem(title); it.setData(Qt.ItemDataRole.UserRole, ("memory", title, path)); self.list.addItem(it)
         if self.list.count() == 0:
@@ -178,6 +220,10 @@ class HistoryPanel(QWidget):
             self.new_chat_in.emit(d[1])
         elif d[0] == "memory":
             self.open_memory.emit(d[1], d[2])
+        elif d[0] == "project":
+            self.current = d[1]; self.search.clear(); self.populate()
+        elif d[0] == "back":
+            self.current = None; self.populate()
 
 class ChatWindow(QWidget):
     expand_terminal = Signal()
