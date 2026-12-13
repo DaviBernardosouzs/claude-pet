@@ -113,16 +113,17 @@ QPushButton#send:disabled {{ background:#4a4945; color:#8a8880; }}
 QPushButton#send:hover:!disabled {{ background:#e8896a; }}
 """
 
+MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"]
+
 def _bucket(ts: float) -> str:
+    """Hoje | Ontem | Esta semana | Este mês | <Mês de AAAA>. Cada dia cai em um só grupo."""
     import datetime as dt
-    d = (dt.date.today() - dt.date.fromtimestamp(ts)).days
+    day = dt.date.fromtimestamp(ts); today = dt.date.today(); d = (today - day).days
     if d <= 0: return "Hoje"
     if d == 1: return "Ontem"
-    if d <= 7: return "Últimos 7 dias"
-    if d <= 30: return "Últimos 30 dias"
-    return "Mais antigos"
-
-BUCKETS = ["Hoje", "Ontem", "Últimos 7 dias", "Últimos 30 dias", "Mais antigos"]
+    if d <= 7: return "Esta semana"
+    if (day.year, day.month) == (today.year, today.month): return "Este mês"
+    return f"{MESES[day.month - 1].capitalize()} de {day.year}"
 
 class HistoryPanel(QWidget):
     open_session = Signal(object, object)   # projeto, sessao
@@ -162,18 +163,18 @@ class HistoryPanel(QWidget):
         a = QListWidgetItem(text); a.setData(Qt.ItemDataRole.UserRole, data); a.setForeground(Qt.GlobalColor.white); self.list.addItem(a)
 
     def _session_rows(self, rows, with_project: bool):
-        """rows = [(projeto, sessao)] ja ordenadas; agrupa por Hoje/Ontem/..."""
-        groups = {b: [] for b in BUCKETS}
+        """rows = [(projeto, sessao)] ordenadas da mais nova para a mais antiga; abre um grupo a cada mudanca de periodo."""
+        label, n = None, 0
         for pr, sess in rows:
-            groups[_bucket(sess.mtime)].append((pr, sess))
-        for b in BUCKETS:
-            if not groups[b]:
+            b = _bucket(sess.mtime)
+            if b != label:
+                label, n = b, 0; self._head(b.upper())
+            if n >= 100:
                 continue
-            self._head(b.upper())
-            for pr, sess in groups[b][:60]:
-                sub = f"{pr.name} · {history.ago(sess.mtime)}" if with_project else history.ago(sess.mtime)
-                it = QListWidgetItem(f"{sess.title[:70]}\n{sub}"); it.setData(Qt.ItemDataRole.UserRole, ("session", pr, sess))
-                self.list.addItem(it)
+            n += 1
+            sub = f"{pr.name} · {history.ago(sess.mtime)}" if with_project else history.ago(sess.mtime)
+            it = QListWidgetItem(f"{sess.title[:70]}\n{sub}"); it.setData(Qt.ItemDataRole.UserRole, ("session", pr, sess))
+            self.list.addItem(it)
 
     def populate(self):
         q = self.search.text().strip().lower()
@@ -184,7 +185,7 @@ class HistoryPanel(QWidget):
         if self.mode == "recent":
             rows = sorted(((pr, s) for pr in self.projects for s in pr.sessions
                            if not q or q in s.title.lower() or q in pr.name.lower()), key=lambda t: t[1].mtime, reverse=True)
-            self._session_rows(rows[:300], True)
+            self._session_rows(rows, True)
         elif self.mode == "projects" and self.current is None:
             self._head("PROJETOS")
             for pr in self.projects:

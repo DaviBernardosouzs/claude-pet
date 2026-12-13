@@ -11,7 +11,7 @@ No Wayland (KDE) roda via XWayland (`QT_QPA_PLATFORM=xcb`) para poder se posicio
 
 ## Chats, projetos e memórias do Claude Code
 O botão `☰` do chat abre o que você já tem no Claude Code (lê `~/.claude/projects/`, somente leitura):
-- **Recentes:** todos os chats de todos os projetos, agrupados por Hoje, Ontem, Últimos 7 dias, Últimos 30 dias e Mais antigos.
+- **Recentes:** todos os chats de todos os projetos, agrupados por Hoje, Ontem, Esta semana, Este mês e depois um bloco por mês (Novembro de 2026…); cada dia cai em um só bloco.
 - **Projetos:** a lista de projetos; entrar em um mostra só os chats dele (também por data), com `← Todos os projetos`.
   Clicar num chat carrega a conversa e continua na mesma sessão (`claude -p --resume`), na pasta do projeto.
   `＋ Novo chat neste projeto` abre uma sessão nova lá. A busca vale para a aba aberta.
