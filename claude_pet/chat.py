@@ -1,6 +1,6 @@
 """Chat no estilo do Claude: roda `claude -p` em streaming e renderiza markdown."""
 import json, shutil
-from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QTimer, QUrl, Qt, Signal
+from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QSize, QTimer, QUrl, Qt, Signal
 from PySide6.QtGui import QDesktopServices, QFont, QKeyEvent
 from PySide6.QtWidgets import (QApplication, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton,
                                QLineEdit, QListWidget, QListWidgetItem, QStackedWidget, QTextBrowser, QVBoxLayout, QWidget)
@@ -106,12 +106,44 @@ QListWidget {{ background:{render.BG}; border:none; outline:none; font-family:In
 QListWidget::item {{ padding:8px 10px; border-radius:10px; color:{render.SOFT}; }}
 QListWidget::item:hover {{ background:#2e2d2b; }}
 QListWidget::item:selected {{ background:{render.PANEL}; color:{render.TEXT}; }}
+QWidget#card {{ background:transparent; border-radius:12px; }}
+QLabel#cardTitle {{ color:{render.TEXT}; font-family:Inter; font-size:13px; font-weight:600; }}
+QLabel#cardSub {{ color:{render.MUTED}; font-family:Inter; font-size:11px; }}
+QLabel#chev {{ color:{render.MUTED}; font-size:16px; }}
+QWidget#detail {{ background:{render.PANEL}; border:1px solid {render.BORDER}; border-radius:14px; }}
+QPushButton#primary {{ background:{render.ACCENT}; color:#fff; border:none; border-radius:10px; padding:7px 14px; font-family:Inter; font-size:12px; font-weight:600; }}
+QPushButton#primary:hover {{ background:#e8896a; }}
+QPushButton#ghost {{ background:transparent; color:{render.SOFT}; border:1px solid {render.BORDER}; border-radius:10px; padding:7px 12px; font-family:Inter; font-size:12px; }}
+QPushButton#ghost:hover {{ border-color:{render.ACCENT}; color:{render.TEXT}; }}
+QPushButton#back {{ background:transparent; color:{render.MUTED}; border:none; text-align:left; padding:2px 0; font-family:Inter; font-size:12px; }}
+QPushButton#back:hover {{ color:{render.TEXT}; }}
 QFrame#composer {{ background:{render.PANEL}; border:1px solid {render.BORDER}; border-radius:16px; }}
 QPlainTextEdit {{ background:transparent; border:none; color:{render.TEXT}; font-family:Inter; font-size:13px; }}
 QPushButton#send {{ background:{render.ACCENT}; color:#fff; border:none; border-radius:15px; font-size:15px; font-weight:700; }}
 QPushButton#send:disabled {{ background:#4a4945; color:#8a8880; }}
 QPushButton#send:hover:!disabled {{ background:#e8896a; }}
 """
+
+AVATARS = ["#d97757", "#6a9bcc", "#8aa56b", "#b49fcc", "#c9a24d", "#d98aa0", "#5fb3a5"]
+
+def _avatar(name: str, size: int = 38) -> QLabel:
+    col = AVATARS[sum(map(ord, name)) % len(AVATARS)]
+    a = QLabel((name[:1] or "?").upper()); a.setAlignment(Qt.AlignmentFlag.AlignCenter); a.setFixedSize(size, size)
+    a.setStyleSheet(f"background:{col}33; color:{col}; border-radius:{size // 3}px; font-family:Inter; font-size:{int(size * 0.42)}px; font-weight:700;")
+    return a
+
+def _card(title: str, sub: str, name: str, chevron: bool = True) -> QWidget:
+    w = QWidget(); w.setObjectName("card")
+    row = QHBoxLayout(w); row.setContentsMargins(6, 4, 8, 4); row.setSpacing(12)
+    row.addWidget(_avatar(name))
+    col = QVBoxLayout(); col.setSpacing(1)
+    t = QLabel(title); t.setObjectName("cardTitle"); u = QLabel(sub); u.setObjectName("cardSub")
+    col.addWidget(t); col.addWidget(u); row.addLayout(col, 1)
+    if chevron:
+        c = QLabel("›"); c.setObjectName("chev"); row.addWidget(c)
+    for x in w.findChildren(QWidget):
+        x.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+    return w
 
 MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"]
 
@@ -129,10 +161,12 @@ class HistoryPanel(QWidget):
     open_session = Signal(object, object)   # projeto, sessao
     new_chat_in = Signal(object)            # projeto
     open_memory = Signal(str, str)          # titulo, caminho
+    open_terminal = Signal(object)          # projeto
 
     def __init__(self):
         super().__init__()
         self.projects: list = []
+        self.mem_filter = None
         self.mode = "recent"                # recent | projects | memory
         self.current = None                 # projeto aberto na aba Projetos
         self.search = QLineEdit(); self.search.setObjectName("search"); self.search.setPlaceholderText("Buscar…")
@@ -145,14 +179,54 @@ class HistoryPanel(QWidget):
         self.list = QListWidget(); self.list.setVerticalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
         self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff); self.list.setTextElideMode(Qt.TextElideMode.ElideRight)
         lay = QVBoxLayout(self); lay.setContentsMargins(14, 6, 14, 10); lay.setSpacing(8)
-        lay.addWidget(self.search); lay.addLayout(tabs); lay.addWidget(self.list, 1)
+        # cabecalho da pagina do projeto
+        self.detail = QWidget(); self.detail.setObjectName("detail")
+        self.back_b = QPushButton("‹  Todos os projetos"); self.back_b.setObjectName("back"); self.back_b.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.d_av = QHBoxLayout(); self.d_title = QLabel(); self.d_title.setObjectName("cardTitle"); self.d_sub = QLabel(); self.d_sub.setObjectName("cardSub")
+        self.d_new = QPushButton("＋  Novo chat"); self.d_new.setObjectName("primary")
+        self.d_mem = QPushButton("Memória"); self.d_mem.setObjectName("ghost")
+        self.d_term = QPushButton(">_  Terminal"); self.d_term.setObjectName("ghost")
+        for b in (self.d_new, self.d_mem, self.d_term, self.back_b):
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+        dl = QVBoxLayout(self.detail); dl.setContentsMargins(14, 12, 14, 12); dl.setSpacing(10)
+        top = QHBoxLayout(); top.setSpacing(12); top.addLayout(self.d_av)
+        tc = QVBoxLayout(); tc.setSpacing(1); tc.addWidget(self.d_title); tc.addWidget(self.d_sub); top.addLayout(tc, 1)
+        acts = QHBoxLayout(); acts.setSpacing(8); acts.addWidget(self.d_new); acts.addWidget(self.d_mem); acts.addWidget(self.d_term); acts.addStretch()
+        dl.addLayout(top); dl.addLayout(acts); self.detail.hide()
+        self.back_b.hide()
+        self.back_b.clicked.connect(self._back)
+        self.d_new.clicked.connect(lambda: self.new_chat_in.emit(self.current))
+        self.d_mem.clicked.connect(self._project_memory)
+        self.d_term.clicked.connect(lambda: self.open_terminal.emit(self.current))
+        lay.addWidget(self.search); lay.addLayout(tabs); lay.addWidget(self.back_b); lay.addWidget(self.detail); lay.addWidget(self.list, 1)
         self.search.textChanged.connect(self.populate); self.list.itemClicked.connect(self._clicked)
 
     def set_mode(self, mode: str):
-        self.mode = mode; self.current = None; self.populate()
+        self.mode = mode; self.current = None; self.mem_filter = None; self.populate()
 
     def reload(self):
         self.projects = history.projects(); self.populate()
+
+    def _back(self):
+        if self.mode == "memory" and self.mem_filter is not None:
+            self.current = self.mem_filter; self.mem_filter = None; self.mode = "projects"
+        else:
+            self.current = None
+        self.populate()
+
+    def _project_memory(self):
+        self.mem_filter = self.current; self.current = None; self.mode = "memory"; self.populate()
+
+    def _show_detail(self):
+        pr = self.current
+        while self.d_av.count():
+            w = self.d_av.takeAt(0).widget()
+            if w: w.deleteLater()
+        self.d_av.addWidget(_avatar(pr.name, 46))
+        self.d_title.setText(pr.name)
+        n, m = len(pr.sessions), len(pr.memory)
+        self.d_sub.setText(f"{pr.cwd.replace(str(history.pathlib.Path.home()), '~')}\n{n} {'chat' if n == 1 else 'chats'} · {m} {'memória' if m == 1 else 'memórias'}")
+        self.d_mem.setText(f"Memória ({m})"); self.d_mem.setEnabled(m > 0)
 
     def _head(self, text: str):
         h = QListWidgetItem(text)
@@ -181,27 +255,35 @@ class HistoryPanel(QWidget):
         for k, b in self.tabs.items():
             b.setChecked(k == self.mode)
         self.list.clear()
+        in_detail = self.mode == "projects" and self.current is not None
+        self.detail.setVisible(in_detail); self.back_b.setVisible(in_detail or (self.mode == "memory" and self.mem_filter is not None))
+        self.back_b.setText("‹  Todos os projetos" if in_detail else "‹  Voltar ao projeto")
+        if in_detail:
+            self._show_detail()
         home = str(history.pathlib.Path.home())
         if self.mode == "recent":
             rows = sorted(((pr, s) for pr in self.projects for s in pr.sessions
                            if not q or q in s.title.lower() or q in pr.name.lower()), key=lambda t: t[1].mtime, reverse=True)
             self._session_rows(rows, True)
         elif self.mode == "projects" and self.current is None:
-            self._head("PROJETOS")
             for pr in self.projects:
                 if q and q not in pr.name.lower() and q not in pr.cwd.lower():
                     continue
-                it = QListWidgetItem(f"{pr.name}\n{pr.cwd.replace(home, '~')} · {len(pr.sessions)} {'chat' if len(pr.sessions) == 1 else 'chats'} · {history.ago(pr.latest) if pr.latest else 'sem chats'}")
-                it.setData(Qt.ItemDataRole.UserRole, ("project", pr)); self.list.addItem(it)
+                n = len(pr.sessions); m = len(pr.memory)
+                meta = f"{pr.cwd.replace(home, '~')}\n{n} {'chat' if n == 1 else 'chats'} · {m} {'memória' if m == 1 else 'memórias'}" + (f" · {history.ago(pr.latest)}" if pr.latest else "")
+                it = QListWidgetItem(); it.setData(Qt.ItemDataRole.UserRole, ("project", pr))
+                path, stats = meta.split("\n")
+                card = _card(pr.name, f"{stats}", pr.name)
+                it.setSizeHint(QSize(0, 58)); self.list.addItem(it); self.list.setItemWidget(it, card)
+                it.setToolTip(path)
         elif self.mode == "projects":
             pr = self.current
-            self._action("←  Todos os projetos", ("back",))
-            self._head(f"{pr.name.upper()}   ·   {pr.cwd.replace(home, '~')}")
-            self._action("＋  Novo chat neste projeto", ("new", pr))
             rows = [(pr, s) for s in pr.sessions if not q or q in s.title.lower()]
             self._session_rows(rows, False)
         else:
             for pr in self.projects:
+                if self.mem_filter is not None and pr is not self.mem_filter:
+                    continue
                 rows = [m for m in pr.memory if not q or q in m[0].lower() or q in pr.name.lower()]
                 if not rows:
                     continue
@@ -223,8 +305,6 @@ class HistoryPanel(QWidget):
             self.open_memory.emit(d[1], d[2])
         elif d[0] == "project":
             self.current = d[1]; self.search.clear(); self.populate()
-        elif d[0] == "back":
-            self.current = None; self.populate()
 
 class ChatWindow(QWidget):
     expand_terminal = Signal()
@@ -282,7 +362,7 @@ class ChatWindow(QWidget):
         new_b.clicked.connect(self.new_chat); term_b.clicked.connect(self.expand_terminal); close_b.clicked.connect(self.hide)
         self.hist_b.clicked.connect(self.toggle_history)
         self.history.open_session.connect(self.open_session); self.history.new_chat_in.connect(self.new_chat_in)
-        self.history.open_memory.connect(self.open_memory)
+        self.history.open_memory.connect(self.open_memory); self.history.open_terminal.connect(self.terminal_in)
         self.min_b.clicked.connect(self.toggle_minimize); self.max_b.clicked.connect(self.toggle_maximize)
         self.input.submit.connect(self._send); self.send_b.clicked.connect(self._send_or_stop)
         self.input.textChanged.connect(self._on_text)
@@ -315,6 +395,9 @@ class ChatWindow(QWidget):
         self.runner.cwd = project.cwd; self.runner.session_id = session.id
         self.messages = history.load_messages(session.path)
         self.status = ""; self._enter_chat(); self._label(); self._render(); self.input.setFocus()
+
+    def terminal_in(self, project):
+        self.runner.cwd = project.cwd; self.runner.session_id = None; self._label(); self.expand_terminal.emit()
 
     def new_chat_in(self, project):
         self.runner.cancel()
