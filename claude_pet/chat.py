@@ -46,6 +46,7 @@ class ChatWindow(QWidget):
     settings_changed = Signal()
     context_warning = Signal(float)
     computer_changed = Signal(bool)
+    capture_requested = Signal()
 
     def __init__(self, runner: ClaudeRunner, settings: Settings | None = None):
         super().__init__(None, Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint)
@@ -116,12 +117,13 @@ class ChatWindow(QWidget):
         self.ctx_bar = CtxBar()
         lay.addLayout(head); lay.addWidget(self.ctx_bar); lay.addWidget(self.stack, 1)
         self.composer_wrap = QWidget(); wrap = QVBoxLayout(self.composer_wrap); wrap.setContentsMargins(14, 6, 14, 14); wrap.setSpacing(6)
-        self.model_b = QPushButton(); self.chrome_b = QPushButton("Chrome"); self.mode_b = QPushButton(); self.pc_b = QPushButton("🖱 PC")
+        self.model_b = QPushButton(); self.chrome_b = QPushButton("Chrome"); self.mode_b = QPushButton(); self.pc_b = QPushButton("🖱 PC"); self.cap_b = QPushButton("📷")
+        self.cap_b.setToolTip("Capturar uma região da tela e anexar"); self.cap_b.clicked.connect(self.capture_requested.emit)
         self.computer = False                      # controle do PC: so por conversa, sempre comeca desligado
         for b in (self.model_b, self.chrome_b, self.mode_b, self.pc_b):
             b.setObjectName("mchip"); b.setCursor(Qt.CursorShape.PointingHandCursor)
         chips = QHBoxLayout(); chips.setSpacing(6)
-        for b in (self.model_b, self.chrome_b, self.mode_b, self.pc_b):
+        for b in (self.model_b, self.chrome_b, self.mode_b, self.pc_b, self.cap_b):
             chips.addWidget(b)
         chips.addStretch()
         self.att = None                                    # anexo atual: {"kind","ref","label","sub"}
@@ -172,7 +174,7 @@ class ChatWindow(QWidget):
         new_b.clicked.connect(self.new_chat); term_b.clicked.connect(self.expand_terminal); close_b.clicked.connect(self.hide)
         self.spark_b.clicked.connect(self.improve_prompt); runner.usage.connect(self._on_usage)
         self.pc_b.clicked.connect(self.toggle_computer)
-        for b_ in (self.model_b, self.chrome_b, self.mode_b, self.pc_b, self.spark_b, self.send_b):
+        for b_ in (self.model_b, self.chrome_b, self.mode_b, self.pc_b, self.cap_b, self.spark_b, self.send_b):
             b_.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.model_b.clicked.connect(self._model_menu); self.mode_b.clicked.connect(self._mode_menu); self.chrome_b.clicked.connect(self._toggle_chrome)
         self._apply_to_runner()

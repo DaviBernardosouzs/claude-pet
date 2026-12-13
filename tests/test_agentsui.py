@@ -52,3 +52,19 @@ def test_slash_menu_picks_saved_prompt_and_skill(tmp_path, monkeypatch):
     c.pop.setCurrentRow([e[1] for e in c._all].index("Resumo rápido")); c._pick(); assert c.toPlainText() == "Resuma o diff em 3 linhas" and not c.pop.isVisible()
     c.setPlainText("/revisar-"); c._pick(); assert c.toPlainText() == "/revisar-pr "
     c.setPlainText("oi /nao e comando"); assert not c.pop.isVisible()
+
+def test_region_picker_crops_in_real_pixels(tmp_path):
+    QApplication.instance() or QApplication([])
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtGui import QColor, QImage
+    from PySide6.QtTest import QTest
+    from claude_pet.regionui import RegionPicker
+    shot = QImage(400, 200, QImage.Format.Format_RGB32); shot.fill(QColor("#336699"))        # tela com escala 2x: 200x100 logicos
+    pk = RegionPicker(shot); pk.resize(200, 100); pk.show(); got = []; gone = []
+    pk.picked.connect(got.append); pk.cancelled.connect(lambda: gone.append(1))
+    QTest.mousePress(pk, Qt.MouseButton.LeftButton, pos=QPoint(20, 10)); QTest.mouseMove(pk, QPoint(120, 60))
+    QTest.mouseRelease(pk, Qt.MouseButton.LeftButton, pos=QPoint(120, 60))
+    assert len(got) == 1 and (got[0].width(), got[0].height()) == (200, 100) and not gone               # 100x50 logicos = 200x100 pixels
+    pk2 = RegionPicker(shot); pk2.resize(200, 100); pk2.show(); pk2.picked.connect(got.append); pk2.cancelled.connect(lambda: gone.append(1))
+    QTest.mouseClick(pk2, Qt.MouseButton.LeftButton, pos=QPoint(50, 50))                                   # clique sem arrastar = cancela
+    assert len(got) == 1 and gone == [1]

@@ -57,7 +57,7 @@ class Pet(QWidget):
         self.asks: list = []                       # perguntas na fila: (mensagem, handle)
         self.askbox = AskBox(); self.askbox.answered.connect(self._ask_answered)
         self.cursor = ClaudeCursor(); self.computer_on = False; self.computer_grant_until = 0.0
-        self.chat.computer_changed.connect(self._computer_changed)
+        self.chat.computer_changed.connect(self._computer_changed); self.chat.capture_requested.connect(self.capture_region)
         self.bridge.ask.connect(self._ask_in); self.bridge.ask_cancelled.connect(self._ask_gone)
         self.runner.permission.connect(self._ask_in_chat); self.runner.permission_gone.connect(self._ask_gone)
         self.tasks = self.chat.tasks; self._task_mode = False
@@ -97,6 +97,7 @@ class Pet(QWidget):
         m.addAction("Nova tarefa em segundo plano…").triggered.connect(self.new_task)
         m.addAction("Perguntar sobre o que copiei").triggered.connect(self.ask_clipboard)
         m.addAction("Abrir chat").triggered.connect(self.toggle_chat)
+        m.addAction("Capturar uma região da tela…").triggered.connect(self.capture_region)
         m.addAction("Conta e configuração…").triggered.connect(self.open_setup)
         m.addSeparator()
         m.addAction("Sair").triggered.connect(QApplication.quit)
@@ -347,6 +348,32 @@ class Pet(QWidget):
         self.chat.attach(kind, ref, label, sub)
         self.set_mode("chat", "happy", 2200)
 
+    def capture_region(self):
+        """Menu/chat: esconde o pet, tira um print, deixa voce arrastar uma regiao e anexa o recorte ao chat."""
+        from PySide6.QtCore import QTimer as _T
+        from .computer.screen import _capture
+        from .regionui import RegionPicker, save_shot
+        was_chat = self.chat.isVisible()
+        self.hide(); self.chat.hide(); self.bubble.hide()
+        def go():
+            try:
+                shot = _capture()
+            except Exception:
+                shot = None
+            def back():
+                self.show()
+                if was_chat: self.chat.show()
+            if shot is None or shot.isNull():
+                back(); self.bubble.say("Não consegui capturar a tela", 3000); return
+            self._picker = RegionPicker(shot)
+            def got(img):
+                f = save_shot(img); back()
+                self.chat.show_near(self.x_center() - 220, self.y()) if not self.chat.isVisible() else None
+                self.chat.attach("imagem", f"a imagem `{f}` (abra com a ferramenta Read para ver)", "Captura de tela", f"{img.width()}×{img.height()} px")
+                self.set_mode("chat", "happy", 2200)
+            self._picker.picked.connect(got); self._picker.cancelled.connect(back); self._picker.start()
+        _T.singleShot(350, go)
+
     def ask_clipboard(self):
         """Menu/bandeja: 'Perguntar sobre o que copiei'."""
         self.quick_attach(QApplication.clipboard().mimeData())
@@ -510,6 +537,7 @@ class Pet(QWidget):
         m.addAction("Nova tarefa em segundo plano…").triggered.connect(self.new_task)
         m.addAction("Perguntar sobre o que copiei").triggered.connect(self.ask_clipboard)
         m.addAction("Abrir chat").triggered.connect(self.toggle_chat)
+        m.addAction("Capturar uma região da tela…").triggered.connect(self.capture_region)
         m.addAction("Abrir no terminal").triggered.connect(self.open_terminal)
         m.addAction("Conta e configuração…").triggered.connect(self.open_setup)
         if self.computer_on:
