@@ -29,7 +29,7 @@ def rect(g, r0, c0, h, w, k):
 # ---------- personagem em pe (ref1)
 LEGS = [(1, 2), (4, 5), (12, 13), (15, 16)]   # colunas relativas ao corpo (inicio, fim)
 
-def standing(dy=0, dx=0, eyes="open", eye_shift=0, arm_l=0, arm_r=0, lift=(0, 0, 0, 0), patch=True):
+def standing(dy=0, dx=0, eyes="open", eye_shift=0, arm_l=0, arm_r=0, lift=(0, 0, 0, 0), patch=False):
     g = blank()
     rect(g, BY + dy, BX + dx, BH, BW, "O")
     rect(g, BY + 7 + dy + arm_l, BX - 3 + dx, 3, 3, "O")           # braco esquerdo
