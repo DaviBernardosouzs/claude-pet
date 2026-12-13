@@ -1,5 +1,5 @@
 import json
-from claude_pet import account, install, system
+from claude_pet import account, install, plat, system
 
 def test_parse_logged_in():
     a = account.parse_status(json.dumps({"loggedIn": True, "authMethod": "claude.ai", "subscriptionType": "pro", "email": "ana.souza@exemplo.com", "orgName": "Ana"}))
@@ -24,6 +24,7 @@ def test_status_without_claude_installed(monkeypatch):
 def _isolate(monkeypatch, tmp_path):
     monkeypatch.setattr(install, "SETTINGS", tmp_path / ".claude" / "settings.json"); (tmp_path / ".claude").mkdir()
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg")); monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    monkeypatch.setenv("APPDATA", str(tmp_path / "AppData")); monkeypatch.setattr(system, "HOME", lambda: tmp_path)       # nunca toca no HOME de verdade (LaunchAgents, Menu Iniciar)
 
 def test_install_all_and_uninstall_all_roundtrip(tmp_path, monkeypatch, capsys):
     _isolate(monkeypatch, tmp_path)
@@ -33,9 +34,10 @@ def test_install_all_and_uninstall_all_roundtrip(tmp_path, monkeypatch, capsys):
     assert install.hooks_installed() and d["theme"] == "dark"                                    # nao perde o que ja tinha
     assert any("meu-hook" in h["command"] for e in d["hooks"]["Stop"] for h in e["hooks"])         # nem o hook de outra pessoa
     assert (tmp_path / ".claude" / "settings.json.bak-claude-pet").exists()                      # backup
-    assert system.autostart_enabled() and system.menu_file().exists() and system.icon_file().exists()
+    assert system.autostart_enabled() and system.menu_file().exists() and (system.icon_file().exists() or not plat.IS_LINUX)
     assert "claude_pet/hook.py" in json.dumps(d) and d["hooks"]["PermissionRequest"][0]["hooks"][0]["timeout"] == 70
     install.uninstall_all()
+    assert not system.autostart_enabled() and not system.menu_file().exists()
     d2 = json.loads((tmp_path / ".claude" / "settings.json").read_text())
     assert not install.hooks_installed() and any("meu-hook" in h["command"] for e in d2["hooks"]["Stop"] for h in e["hooks"])
     assert not system.autostart_enabled() and not system.menu_file().exists()

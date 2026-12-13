@@ -2,7 +2,11 @@
 
 Funciona no Wayland porque cria dispositivos de entrada no kernel. Com CLAUDE_PET_FAKE_INPUT=<arquivo> so registra as acoes (para testes).
 """
-import fcntl, os, struct, time
+import os, struct, time
+try:
+    import fcntl                 # so existe no Linux; o resto do modulo (tabela de teclas) funciona em qualquer sistema
+except ImportError:
+    fcntl = None
 
 UI_SET_EVBIT, UI_SET_KEYBIT, UI_SET_RELBIT, UI_SET_ABSBIT = 0x40045564, 0x40045565, 0x40045566, 0x40045567
 UI_DEV_CREATE, UI_DEV_DESTROY = 0x5501, 0x5502

@@ -1,5 +1,6 @@
 import json, os, subprocess, sys
 import pytest
+pytestmark = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="controle do PC so existe no Linux")
 from claude_pet.computer import server, uinput, screen
 
 def test_parse_combo_orders_modifiers_first_and_rejects_unknown():
