@@ -71,3 +71,14 @@ def test_session_updates_force_session_scope_and_never_bypass():
     assert [u["type"] for u in out] == ["addRules", "setMode"] and all(u["destination"] == "session" for u in out)
     assert not any(u.get("mode") == "bypassPermissions" for u in out)               # este botao nunca liga o «sem travas»
     assert "Read" in session_label(sugg) and "nesta sessão" in session_label(sugg) and session_label([]) == ""
+
+def test_make_visible_flips_entrypoint_in_place(tmp_path):
+    import json
+    from claude_pet.sessions import make_visible
+    d = tmp_path / "-proj"; d.mkdir(); f = d / "abc.jsonl"
+    lines = [json.dumps({"type": "user", "entrypoint": "sdk-cli", "n": i}, separators=(",", ":")) for i in range(3)]
+    f.write_text("\n".join(lines) + "\n"); size = f.stat().st_size
+    assert make_visible("abc", str(tmp_path)) == 3
+    assert f.stat().st_size == size and make_visible("abc", str(tmp_path)) == 0
+    assert all(json.loads(l)["entrypoint"] == "cli" for l in f.read_text().splitlines())
+    assert make_visible("../x", str(tmp_path)) == 0 and make_visible("", str(tmp_path)) == 0

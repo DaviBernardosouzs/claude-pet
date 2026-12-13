@@ -69,6 +69,10 @@ Mede de onde vem o gasto e deixa cortar com um clique, sem instalar nada de terc
 - **Ferramentas que ajudam:** RTK, ccusage, claude-code-router, context-mode e Token Optimizer, com estrelas e licença (verificadas no
   GitHub em 13/12/2026). Os números de economia dessas ferramentas são autodeclarados; nenhuma é instalada pelo pet sem você pedir.
 
+## Histórico do Claude
+
+Toda conversa criada no pet entra no histórico normal do Claude (`claude --resume`, abas Recentes). O Claude Code esconde sessões abertas por programas (`-p`), então o pet troca a marca `sdk-cli` por `cli` no arquivo da sessão, sem mudar o tamanho dele. Chamadas auxiliares (melhorar prompt, mensagem de commit) não são gravadas.
+
 ## Controle do PC (mouse, teclado e tela)
 
 Como o «computer use» do Claude no desktop: o botão **🖱 PC** no chat deixa o Claude ver a tela e mexer no mouse e no teclado.

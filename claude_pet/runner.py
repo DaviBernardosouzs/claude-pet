@@ -189,6 +189,9 @@ class ClaudeRunner(QObject):
                     self.delta.emit(ev["result"])
                 self._read_usage(ev)
                 self._turn = False
+                if self.session_id:
+                    from .sessions import make_visible
+                    make_visible(self.session_id)          # a conversa entra no historico normal do Claude
                 self.finished.emit(not ev.get("is_error", False))
 
     def _read_usage(self, ev: dict):
