@@ -55,6 +55,16 @@ No chat, `☰` > **Agentes** (ou botão direito no bichinho > *Nova tarefa em se
   *No pet* (as permissões passam pela caixa Sim/Não do bichinho) ou *Em segundo plano do Claude* (`claude --bg`: sobrevive ao pet, mas só
   roda em pasta que você já aceitou como confiável no Claude, e as permissões ficam para o terminal).
 - **Concluídos** recentes, com o resultado e o gasto, para continuar a conversa de onde pararam.
+- **Resultado que dá para aprovar:** ao iniciar um agente do pet dentro de um repositório git, o pet tira uma «foto» da árvore de trabalho
+  (com um índice temporário: não toca no seu índice, não cria commit e respeita o `.gitignore`) e outra ao terminar. A diferença é o que o
+  agente mudou, **sem misturar o que você já tinha alterado antes**. Ao abrir a tarefa aparece o card «O agente mudou 3 arquivos · +5 −0»:
+  - clique num arquivo para ver o **diff dele** (colorido); **Ver diff** mostra tudo; **Copiar** leva o diff para a área de transferência;
+  - **Commitar:** o Haiku escreve uma linha no padrão Conventional Commits a partir do que mudou, a caixa **Sim/Não** do bichinho mostra
+    «Commitar 2 arquivos em gitdemo?» com a mensagem, e só então commita **apenas os arquivos do agente** (nunca os que eram seus), com
+    `Co-Authored-By`. Não faz push.
+  - `.env`, `*.pem`, `*.key`, `id_rsa*`, `secrets/`, `.ssh/` e parecidos aparecem com 🔒 e **nunca entram no commit**.
+  - Se outro agente mexeu na mesma pasta ao mesmo tempo, o card avisa que a lista pode incluir mudanças dele.
+  - Vale para agentes iniciados pelo pet (não para `claude --bg` nem terminais) e só em repositórios git.
 - O bichinho mostra «⏱ Agendado: nome» quando um agendamento dispara e «⏳ N tarefas em andamento» enquanto roda.
 - Importante: os agendamentos do próprio Claude Code (`/loop`, crons de sessão) só valem com uma sessão aberta e não persistem.
   Estes ficam em `~/.config/claude-pet/schedules.json` e **dependem do pet estar aberto**.

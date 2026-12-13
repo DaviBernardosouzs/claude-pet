@@ -14,6 +14,7 @@ from .pluginsui import PluginsPanel
 from .economy import EconomyPanel
 from .ui import MENU_QSS, Select, Switch, mark, menu
 from .ux import Toast
+from . import gitutil
 from .hook import describe
 
 ACTIONS = [
@@ -144,6 +145,8 @@ QDialog QLabel {{ color:{render.SOFT}; font-family:Inter; font-size:12px; }}
 QDialog QLineEdit {{ background:{render.PANEL}; color:{render.TEXT}; border:1px solid {render.BORDER}; border-radius:10px; padding:7px 10px; font-family:Inter; font-size:12px; }}
 QDialog QPushButton {{ background:#3a3936; color:{render.TEXT}; border:none; border-radius:10px; padding:7px 16px; font-family:Inter; font-size:12px; font-weight:600; min-width:64px; }}
 QDialog QPushButton:hover {{ background:{render.ACCENT}; color:#fff; }}
+QPushButton#frow {{ background:transparent; color:{render.SOFT}; border:1px solid transparent; border-radius:8px; padding:3px 6px; text-align:left; font-family:'JetBrains Mono','Noto Sans Mono',monospace; font-size:11px; }}
+QPushButton#frow:hover, QPushButton#frow:focus {{ background:#2e2d2b; border-color:{render.BORDER}; color:{render.TEXT}; }}
 QFrame#attach {{ background:{render.PANEL}; border:1px solid {render.BORDER}; border-radius:14px; }}
 QLabel#attname {{ color:{render.TEXT}; font-family:Inter; font-size:12px; font-weight:600; }}
 QLabel#attsub {{ color:{render.MUTED}; font-family:Inter; font-size:10px; }}
@@ -445,6 +448,8 @@ class ChatWindow(QWidget):
             b.clicked.connect(lambda _=False, pr=prompt, lb=label: self._send_text(pr, shown=lb)); sl.addWidget(b)
         self.history = HistoryPanel(self.settings, self.tasks, lambda: self.runner.cwd)
         self.history.open_task_sig.connect(self.open_task)
+        self.tasks.notice.connect(lambda m: self.toast.show_msg(m, ms=5000))
+        self.tasks.changed.connect(lambda: self.chg_task and self._show_changes(self.chg_task))
         self.history.tasks_panel.toast.connect(lambda t, a, cb: self.toast.show_msg(t, a, cb))
         self.history.plugins_panel.changed.connect(self.runner.restart_next)
         self.history.economy_panel.plugin_changed.connect(self.runner.restart_next)
@@ -482,7 +487,20 @@ class ChatWindow(QWidget):
         wx.clicked.connect(self._dismiss_warn); self.warn_btn.clicked.connect(self.handoff)
         self._warned = 0; self._handoff = False
         self._pinned = False; self._unread = False; self._activity = ""; self._drag = None; self._drag_moved = False
-        wrap.addWidget(self.warn_box); wrap.addWidget(self.att_box); wrap.addLayout(chips); wrap.addWidget(box)
+        self.chg_task = None
+        self.chg_box = QFrame(); self.chg_box.setObjectName("attach"); self.chg_box.hide()
+        cl = QVBoxLayout(self.chg_box); cl.setContentsMargins(12, 9, 10, 10); cl.setSpacing(4)
+        self.chg_head = QLabel(); self.chg_head.setObjectName("attname")
+        self.chg_note = QLabel(); self.chg_note.setObjectName("attsub"); self.chg_note.setWordWrap(True)
+        self.chg_files = QVBoxLayout(); self.chg_files.setSpacing(0)
+        self.chg_diff_b = QPushButton("Ver diff"); self.chg_copy_b = QPushButton("Copiar"); self.chg_commit_b = QPushButton("Commitar")
+        for b_ in (self.chg_diff_b, self.chg_copy_b, self.chg_commit_b):
+            b_.setObjectName("act"); b_.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.chg_commit_b.setToolTip("Commita só os arquivos que o agente mudou, depois de você confirmar na caixa Sim/Não")
+        rowb = QHBoxLayout(); rowb.setSpacing(6); rowb.addWidget(self.chg_diff_b); rowb.addWidget(self.chg_copy_b); rowb.addWidget(self.chg_commit_b); rowb.addStretch()
+        cl.addWidget(self.chg_head); cl.addLayout(self.chg_files); cl.addWidget(self.chg_note); cl.addLayout(rowb)
+        self.chg_diff_b.clicked.connect(lambda: self._chg_diff("")); self.chg_copy_b.clicked.connect(self._chg_copy); self.chg_commit_b.clicked.connect(self._chg_commit)
+        wrap.addWidget(self.chg_box); wrap.addWidget(self.warn_box); wrap.addWidget(self.att_box); wrap.addLayout(chips); wrap.addWidget(box)
         lay.addWidget(self.composer_wrap)
         self._collapsed = False; self._big = False
         self._was_active = False       # so minimiza ao perder o foco depois de ter tido
@@ -670,6 +688,51 @@ class ChatWindow(QWidget):
             bits.append(f"US$ {r.cost_total:.2f}")
         self.sub.setText(" · ".join(bits))
 
+    # ---- resultado que da para aprovar: o que o agente mudou
+    def _hide_changes(self):
+        self.chg_task = None; self.chg_box.hide()
+
+    def _show_changes(self, t):
+        if not t.changes:
+            self._hide_changes(); return
+        self.chg_task = t
+        n, a, d = t.stat
+        self.chg_head.setText(f"O agente mudou {n} arquivo{'s' if n != 1 else ''}  ·  +{a} −{d}")
+        while self.chg_files.count():
+            w_ = self.chg_files.takeAt(0).widget()
+            if w_: w_.hide(); w_.setParent(None); w_.deleteLater()
+        color = {"A": "#6fbf73", "M": "#e5b94e", "D": "#e5645c"}
+        for c in t.changes[:7]:
+            b_ = QPushButton(); b_.setObjectName("frow"); b_.setCursor(Qt.CursorShape.PointingHandCursor); b_.setToolTip("Ver o diff deste arquivo")
+            path = c["path"] if len(c["path"]) < 42 else "…" + c["path"][-41:]
+            b_.setText(f"{c['status']}  {path}   +{c['add']} −{c['del']}" + ("   🔒 ignorado no commit" if c["sensitive"] else ""))
+            b_.setStyleSheet(f"QPushButton#frow{{color:{color.get(c['status'], render.SOFT)};}}")
+            b_.clicked.connect(lambda _=False, p_=c["path"]: self._chg_diff(p_)); self.chg_files.addWidget(b_)
+        if len(t.changes) > 7:
+            more = QLabel(f"… e mais {len(t.changes) - 7}"); more.setObjectName("attsub"); self.chg_files.addWidget(more)
+        self.chg_note.setText("Outro agente mexeu nesta pasta ao mesmo tempo; a lista pode incluir mudanças dele." if t.overlap else "")
+        self.chg_note.setVisible(bool(t.overlap))
+        done = bool(t.committed)
+        self.chg_commit_b.setText(f"Commitado ✓ {t.committed}" if done else "Commitar"); self.chg_commit_b.setEnabled(not done)
+        self.chg_box.show()
+
+    def _chg_diff(self, path: str):
+        t = self.chg_task
+        if not t:
+            return
+        text = gitutil.diff_text(t.cwd, t.before, t.after, path)
+        back = f'<p style="font-family:Inter;font-size:12px"><a style="color:{render.ACCENT}" href="pet:back">← voltar ao resultado</a><span style="color:{render.MUTED}">&nbsp;&nbsp;Diff · {path or "todos os arquivos"}</span></p>'
+        self.doc = back + render.diff_html(text); self.stack.setCurrentIndex(0); self._stick = False; self._render(); self.view.verticalScrollBar().setValue(0)
+
+    def _chg_copy(self):
+        t = self.chg_task
+        if t:
+            QApplication.clipboard().setText(gitutil.diff_text(t.cwd, t.before, t.after)); self.toast.show_msg("Diff copiado", ms=1800)
+
+    def _chg_commit(self):
+        if self.chg_task:
+            self.tasks.request_commit(self.chg_task)
+
     def open_task(self, t):
         self.runner.stop(); self.runner.cwd = t.cwd; self.runner.session_id = t.session_id or None
         self.messages = [{"role": "user", "text": t.prompt}]
@@ -677,6 +740,7 @@ class ChatWindow(QWidget):
         self.messages.append({"role": "assistant", "parts": [("text", body)]})
         self.status = ""; self._enter_chat(); self._label(); self._render()
         self.input.setPlaceholderText("Continuar esta tarefa…" if t.session_id else "Responder ao Claude…")
+        self._show_changes(t)
 
     def delegate(self, prompt: str):
         """Roda em segundo plano na pasta atual e mostra a aba Tarefas."""
@@ -685,7 +749,7 @@ class ChatWindow(QWidget):
         self.stack.setCurrentIndex(1)
 
     def open_session(self, project, session):
-        self.runner.stop()
+        self._hide_changes(); self.runner.stop()
         self.runner.cwd = project.cwd; self.runner.session_id = session.id
         self.messages = history.load_messages(session.path)
         self.status = ""; self._enter_chat(); self._label(); self._render(); self.input.setFocus()
@@ -695,7 +759,7 @@ class ChatWindow(QWidget):
         self.runner.cwd = project.cwd; self.runner.session_id = None; self._label(); self.expand_terminal.emit()
 
     def new_chat_in(self, project):
-        self.runner.stop()
+        self._hide_changes(); self.runner.stop()
         self.runner.cwd = project.cwd; self.runner.session_id = None
         self.messages.clear(); self.status = ""; self._enter_chat(); self._label(); self._render(); self.input.setFocus()
 
@@ -848,7 +912,7 @@ class ChatWindow(QWidget):
             return
         if self.doc is not None or self.stack.currentIndex() != 0:
             self._enter_chat()
-        self.clear_attachment()
+        self._hide_changes(); self.clear_attachment()
         self.messages.append({"role": "user", "text": shown})
         self.messages.append({"role": "assistant", "parts": []})
         self._first = True; self._stick = True
@@ -856,7 +920,7 @@ class ChatWindow(QWidget):
         self._render()
 
     def new_chat(self):
-        self.runner.reset(); self.messages.clear(); self.status = ""; self.ctx_bar.set_pct(0); self._warned = 0; self.warn_box.hide(); self._enter_chat(); self._label(); self._render()
+        self._hide_changes(); self.runner.reset(); self.messages.clear(); self.status = ""; self.ctx_bar.set_pct(0); self._warned = 0; self.warn_box.hide(); self._enter_chat(); self._label(); self._render()
 
     # ---- eventos do claude
     def _cur(self):

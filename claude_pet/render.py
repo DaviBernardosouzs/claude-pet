@@ -74,3 +74,23 @@ def welcome_html() -> str:
     return (f'<div align="center" style="margin-top:56px"><p style="margin:0">{LOGO_BIG}</p>'
             f'<p style="font-family:{SERIF};font-size:21px;color:{TEXT};margin:6px 0">Como posso ajudar?</p>'
             f'<p style="font-family:{SANS};font-size:11px;color:{MUTED};margin:0">Enter envia · Shift+Enter quebra linha · Ctrl+Enter roda em segundo plano</p></div>')
+
+def diff_html(text: str, title: str = "") -> str:
+    """Diff do git com + em verde e - em vermelho (so o subconjunto de HTML que o Qt entende)."""
+    rows = []
+    for line in text.splitlines()[:6000]:
+        e = html.escape(line) or "&nbsp;"
+        if line.startswith("+++") or line.startswith("---") or line.startswith("diff --git") or line.startswith("index "):
+            col, w = MUTED, "normal"
+        elif line.startswith("@@"):
+            col, w = "#6a9bcc", "normal"
+        elif line.startswith("+"):
+            col, w = "#6fbf73", "normal"
+        elif line.startswith("-"):
+            col, w = "#e5645c", "normal"
+        else:
+            col, w = SOFT, "normal"
+        rows.append(f'<span style="color:{col}">{e}</span>')
+    body = "<br>".join(rows) if rows else f'<span style="color:{MUTED}">Sem diferenças.</span>'
+    return (f'<table width="100%" cellspacing="0" cellpadding="0" style="background-color:{CODE_BG};border:1px solid {BORDER}"><tr><td style="padding:8px 10px">'
+            f'<span style="font-family:{MONO};font-size:11px">{body}</span></td></tr></table>')

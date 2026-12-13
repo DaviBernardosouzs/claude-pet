@@ -209,7 +209,8 @@ class Pet(QWidget):
         if self.mode not in ("drag", "fall") and not self.askbox.isVisible():
             self.set_mode("claude", "done" if ok else "error", 4500)
             title = t.title if len(t.title) < 34 else t.title[:33] + "…"
-            self.bubble.say(("✓ Tarefa pronta: " if ok else "✕ Tarefa falhou: ") + title, 6000)
+            nf = t.stat[0]
+            self.bubble.say(("✓ Tarefa pronta: " if ok else "✕ Tarefa falhou: ") + title + (f" · {nf} arquivo{'s' if nf != 1 else ''} mudou" if nf and ok else ""), 6000)
         self._notify("Tarefa pronta" if ok else "Tarefa falhou", f"{t.project} · {int(t.elapsed // 60)}min{int(t.elapsed % 60):02d}s · {t.title[:60]}")
 
     def new_task(self):

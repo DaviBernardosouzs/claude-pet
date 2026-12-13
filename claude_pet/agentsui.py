@@ -276,7 +276,9 @@ class AgentsPanel(QWidget):
                 g, c, lb = STATUS[t.status]
                 price = f" · US$ {t.cost:.2f}" if t.cost >= 0.005 else ""
                 snip = " ".join(t.result.split())[:60]
-                sub = f"{t.project} · {mmss(t.elapsed)}{price}" + (f" · {snip}" if snip and t.status == "done" else f" · {lb}")
+                nf, ad, de = t.stat
+                files = (f" · {nf} arquivo{'s' if nf != 1 else ''} +{ad} −{de}" + (" · commitado" if t.committed else "")) if nf else ""
+                sub = f"{t.project} · {mmss(t.elapsed)}{price}{files}" + (f" · {snip}" if snip and t.status == "done" and not nf else f" · {lb}" if t.status != "done" else "")
                 r = AgentRow(g, c, t.title, sub, actions=[("Ver resultado e continuar", lambda t=t: self.open_task.emit(t)), ("-", None), ("Remover", lambda t=t: self.remove_task(t))], clickable=True)
                 r.clicked.connect(lambda t=t: self.open_task.emit(t)); self.bl.addWidget(r)
             for s in bgdone:
