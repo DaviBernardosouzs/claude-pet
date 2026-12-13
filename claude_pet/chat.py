@@ -1,6 +1,6 @@
 """Chat no estilo do Claude: roda `claude -p` em streaming e renderiza markdown."""
 import json, shutil
-from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QSize, QTimer, QUrl, Qt, Signal
+from PySide6.QtCore import QEvent, QObject, QProcess, QProcessEnvironment, QSize, QTimer, QUrl, Qt, Signal
 from PySide6.QtGui import QDesktopServices, QFont, QKeyEvent
 from PySide6.QtWidgets import (QApplication, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton,
                                QLineEdit, QListWidget, QListWidgetItem, QStackedWidget, QTextBrowser, QVBoxLayout, QWidget)
@@ -357,6 +357,8 @@ class ChatWindow(QWidget):
         self.composer_wrap = QWidget(); wrap = QHBoxLayout(self.composer_wrap); wrap.setContentsMargins(14, 8, 14, 14); wrap.addWidget(box)
         lay.addWidget(self.composer_wrap)
         self._collapsed = False; self._big = False
+        self._was_active = False       # so minimiza ao perder o foco depois de ter tido
+        self.auto_minimize = True
         self._size_n = (440, 600); self._size_big = (720, 840); self._size_min = (440, 56)
 
         new_b.clicked.connect(self.new_chat); term_b.clicked.connect(self.expand_terminal); close_b.clicked.connect(self.hide)
@@ -417,6 +419,25 @@ class ChatWindow(QWidget):
         else:
             QDesktopServices.openUrl(url)
 
+    # ---- clicar fora minimiza; clicar na barra restaura
+    def changeEvent(self, e):
+        if e.type() == QEvent.Type.ActivationChange:
+            if self.isActiveWindow():
+                self._was_active = True
+            elif self._was_active and self.auto_minimize and self.isVisible() and not self._collapsed:
+                QTimer.singleShot(150, self._minimize_if_unfocused)
+        super().changeEvent(e)
+
+    def _minimize_if_unfocused(self):
+        if self.isVisible() and not self._collapsed and not self.isActiveWindow() \
+                and not (QApplication.activePopupWidget() or QApplication.activeModalWidget()):
+            self.toggle_minimize()
+
+    def mousePressEvent(self, e):
+        if self._collapsed and e.button() == Qt.MouseButton.LeftButton:
+            self.toggle_minimize(); self.activateWindow(); return
+        super().mousePressEvent(e)
+
     # ---- janela: minimizar / maximizar (a base fica no lugar, perto do bichinho)
     def _resize_anchored(self, w: int, h: int):
         bottom = self.y() + self.height()
@@ -430,7 +451,9 @@ class ChatWindow(QWidget):
     def toggle_minimize(self):
         self._collapsed = not self._collapsed
         self.view.setVisible(not self._collapsed); self.composer_wrap.setVisible(not self._collapsed)
-        self.min_b.setText("▭" if self._collapsed else "—"); self.min_b.setToolTip("Restaurar" if self._collapsed else "Minimizar")
+        self.min_b.setText("▭" if self._collapsed else "—")
+        if not self._collapsed:
+            self._was_active = False; self.activateWindow(); self.min_b.setToolTip("Restaurar" if self._collapsed else "Minimizar")
         self._resize_anchored(*(self._size_min if self._collapsed else (self._size_big if self._big else self._size_n)))
         if not self._collapsed:
             self._render(); self.input.setFocus()
@@ -524,6 +547,7 @@ class ChatWindow(QWidget):
         px = min(max(g.left(), x), g.right() - self.width())
         py = max(g.top(), y - self.height() - 8)
         self.move(px, py)
+        self._was_active = False
         self.show(); self.raise_(); self.activateWindow()
         if not self._collapsed:
             self.input.setFocus()

@@ -228,7 +228,9 @@ class Pet(QWidget):
             self.toggle_chat()
 
     def toggle_chat(self):
-        if self.chat.isVisible():
+        if self.chat.isVisible() and self.chat._collapsed:      # minimizado (clicou fora): reabre
+            self.chat.toggle_minimize(); self.set_mode("chat", "greeting", 2500)
+        elif self.chat.isVisible():
             self.chat.hide(); self.set_mode("idle", "idle", 2000)
         else:
             self.chat.show_near(self.x_center() - 220, self.y())
