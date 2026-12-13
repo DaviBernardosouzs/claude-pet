@@ -96,6 +96,9 @@ def doctor():
         print("    entre com: claude auth login   (ou use o assistente: claude-pet setup)")
     print(f"{ok(hooks_installed())} Hooks do Claude Code (o pet reage ao que o Claude faz)" + ("" if hooks_installed() else "    -> claude-pet install"))
     print(f"{ok(system.autostart_enabled())} Inicia com o computador" + ("" if system.autostart_enabled() else "    -> claude-pet install"))
+    from .computer import available as pc_available
+    pc_ok, pc_why = pc_available()
+    print(f"{ok(pc_ok)} Controle do PC (opcional, botão «🖱 PC» no chat)" + ("" if pc_ok else f"    -> {pc_why}"))
     sess = os.environ.get("XDG_SESSION_TYPE", "?")
     print(f"  sessão gráfica: {sess}" + (" (o pet roda via XWayland)" if sess == "wayland" else ""))
     from .term import find_terminal

@@ -1,5 +1,5 @@
 """Executor do Claude Code em modo stream-json (um processo vivo por conversa ou tarefa)."""
-import json, shutil
+import json, os, shutil, sys
 from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QTimer, Signal
 
 from . import history
@@ -68,6 +68,7 @@ class ClaudeRunner(QObject):
         self.session_id: str | None = None
         self.model = ""                    # "" = padrao do Claude Code
         self.chrome = False
+        self.computer = False              # controle do PC (mouse, teclado, tela); desligado = as ferramentas nem sao carregadas
         self.mode = ""                     # "" | manual | acceptEdits | plan
         self._proc: QProcess | None = None
         self._buf = ""
@@ -91,6 +92,11 @@ class ClaudeRunner(QObject):
         if self.model:
             args += ["--model", self.model]
         args += ["--chrome"] if self.chrome else ["--no-chrome"]
+        if self.computer:
+            keep = ("XDG_RUNTIME_DIR", "DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS", "XDG_SESSION_TYPE", "QT_QPA_PLATFORM", "HOME", "PATH")
+            env = {k: v for k, v in os.environ.items() if k in keep or k.startswith("CLAUDE_PET_")}     # o Claude Code nao repassa tudo aos MCPs
+            cfg = json.dumps({"mcpServers": {"pet-computer": {"command": sys.executable, "args": ["-m", "claude_pet.computer.server"], "env": env}}})
+            args += ["--mcp-config", cfg, "--allowedTools", "mcp__pet-computer"]      # a aprovacao de cada acao e do pet, nao do Claude
         if self.mode:
             args += ["--permission-mode", self.mode]
         if self.session_id:

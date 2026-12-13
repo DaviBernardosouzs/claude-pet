@@ -394,6 +394,7 @@ class ChatWindow(QWidget):
 
     settings_changed = Signal()
     context_warning = Signal(float)
+    computer_changed = Signal(bool)
 
     def __init__(self, runner: ClaudeRunner, settings: Settings | None = None):
         super().__init__(None, Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint)
@@ -462,11 +463,12 @@ class ChatWindow(QWidget):
         self.ctx_bar = CtxBar()
         lay.addLayout(head); lay.addWidget(self.ctx_bar); lay.addWidget(self.stack, 1)
         self.composer_wrap = QWidget(); wrap = QVBoxLayout(self.composer_wrap); wrap.setContentsMargins(14, 6, 14, 14); wrap.setSpacing(6)
-        self.model_b = QPushButton(); self.chrome_b = QPushButton("Chrome"); self.mode_b = QPushButton()
-        for b in (self.model_b, self.chrome_b, self.mode_b):
+        self.model_b = QPushButton(); self.chrome_b = QPushButton("Chrome"); self.mode_b = QPushButton(); self.pc_b = QPushButton("🖱 PC")
+        self.computer = False                      # controle do PC: so por conversa, sempre comeca desligado
+        for b in (self.model_b, self.chrome_b, self.mode_b, self.pc_b):
             b.setObjectName("mchip"); b.setCursor(Qt.CursorShape.PointingHandCursor)
         chips = QHBoxLayout(); chips.setSpacing(6)
-        for b in (self.model_b, self.chrome_b, self.mode_b):
+        for b in (self.model_b, self.chrome_b, self.mode_b, self.pc_b):
             chips.addWidget(b)
         chips.addStretch()
         self.att = None                                    # anexo atual: {"kind","ref","label","sub"}
@@ -512,7 +514,8 @@ class ChatWindow(QWidget):
 
         new_b.clicked.connect(self.new_chat); term_b.clicked.connect(self.expand_terminal); close_b.clicked.connect(self.hide)
         self.spark_b.clicked.connect(self.improve_prompt); runner.usage.connect(self._on_usage)
-        for b_ in (self.model_b, self.chrome_b, self.mode_b, self.spark_b, self.send_b):
+        self.pc_b.clicked.connect(self.toggle_computer)
+        for b_ in (self.model_b, self.chrome_b, self.mode_b, self.pc_b, self.spark_b, self.send_b):
             b_.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.model_b.clicked.connect(self._model_menu); self.mode_b.clicked.connect(self._mode_menu); self.chrome_b.clicked.connect(self._toggle_chrome)
         self._apply_to_runner()
@@ -628,6 +631,11 @@ class ChatWindow(QWidget):
         st, r = self.settings, self.runner
         self.session_mode = getattr(self, "session_mode", "")            # 'Sem travas' nunca e salvo: vale so ate fechar o pet
         r.model, r.chrome, r.mode = st.model, st.chrome, (self.session_mode or st.perm_mode)
+        r.computer = self.computer
+        self.pc_b.setText("🖱 PC ligado" if self.computer else "🖱 PC")
+        self.pc_b.setProperty("danger", "true" if self.computer else "false"); self.pc_b.style().unpolish(self.pc_b); self.pc_b.style().polish(self.pc_b)
+        self.pc_b.setToolTip("O Claude está vendo a tela e pode mexer no mouse e no teclado, com a sua aprovação a cada ação. Clique para desligar." if self.computer
+                             else "Deixar o Claude ver a tela e mexer no mouse e no teclado, com a sua aprovação a cada ação")
         names = dict(self.MODELS)
         short = lambda t: "Padrão" if t.startswith("Padrão") else t
         self.model_b.setText("Modelo: " + short(names.get(st.model) or st.model) + " ▾")
@@ -696,6 +704,34 @@ class ChatWindow(QWidget):
         eff = self.session_mode or self.settings.perm_mode
         nxt = self.CYCLE[(self.CYCLE.index(eff) + 1) % len(self.CYCLE)] if eff in self.CYCLE else ""
         self._set_mode(nxt)
+
+    def toggle_computer(self):
+        if self.computer:
+            self.set_computer(False); return
+        from .computer import available
+        ok, why = available()
+        if not ok:
+            self.toast.show_msg(why, ms=6000); return
+        from PySide6.QtWidgets import QDialog
+        d = QDialog(self); d.setWindowTitle("Controle do PC")
+        lay = QVBoxLayout(d); lay.setContentsMargins(20, 18, 20, 16); lay.setSpacing(10)
+        t = QLabel("Deixar o Claude controlar o seu PC?"); t.setStyleSheet(f"color:{render.TEXT};font-family:'Source Serif 4','Noto Serif',serif;font-size:18px;font-weight:600;")
+        b = QLabel("Ele poderá ver a sua tela e mexer no mouse e no teclado, como o Claude no app desktop.\n\n"
+                   "• Ver a tela não pede aprovação (cada print gasta tokens do seu plano).\n"
+                   "• Clicar, arrastar, rolar, teclar e digitar pedem a sua aprovação no bichinho, a cada ação, ou na janela de minutos que você liberar.\n"
+                   "• Um anel vermelho marca onde ele vai agir.\n"
+                   "• Para tudo: desligue o botão «🖱 PC» ou feche o pet.\n\n"
+                   "Ele só vale nesta conversa e começa desligado na próxima. Não use com senhas, bancos ou dados sensíveis na tela.")
+        b.setWordWrap(True); b.setMinimumWidth(430)
+        row = QHBoxLayout(); row.addStretch(); no = QPushButton("Cancelar"); yes = QPushButton("Ligar nesta conversa"); yes.setObjectName("warnbtn")
+        for x in (no, yes): x.setCursor(Qt.CursorShape.PointingHandCursor); row.addWidget(x)
+        lay.addWidget(t); lay.addWidget(b); lay.addLayout(row); no.clicked.connect(d.reject); yes.clicked.connect(d.accept); no.setDefault(True)
+        if d.exec() == QDialog.DialogCode.Accepted:
+            self.set_computer(True)
+
+    def set_computer(self, on: bool):
+        self.computer = on; self._apply_to_runner(); self.runner.restart_next(); self.computer_changed.emit(on)
+        self.toast.show_msg("Controle do PC ligado: cada ação pede a sua aprovação" if on else "Controle do PC desligado", ms=3000)
 
     def _toggle_chrome(self):
         self.settings.chrome = not self.settings.chrome; self._changed_runtime()

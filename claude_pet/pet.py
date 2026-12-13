@@ -7,6 +7,7 @@ from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QWidget
 from . import sprites
 from .bridge import Bridge
 from .askbox import AskBox
+from .computer.ring import Ring
 from .bubble import Bubble
 from .chat import ChatWindow, ClaudeRunner
 from .quick import from_mime
@@ -55,6 +56,8 @@ class Pet(QWidget):
         self.bridge.event.connect(self.on_claude_event)
         self.asks: list = []                       # perguntas na fila: (mensagem, handle)
         self.askbox = AskBox(); self.askbox.answered.connect(self._ask_answered)
+        self.ring = Ring(); self.computer_on = False; self.computer_grant_until = 0.0
+        self.chat.computer_changed.connect(self._computer_changed)
         self.bridge.ask.connect(self._ask_in); self.bridge.ask_cancelled.connect(self._ask_gone)
         self.runner.permission.connect(self._ask_in_chat); self.runner.permission_gone.connect(self._ask_gone)
         self.tasks = self.chat.tasks; self._task_mode = False
@@ -178,7 +181,45 @@ class Pet(QWidget):
             self.set_mode("claude", "idle", 1500); self.bubble.say("Até mais", 1500)
 
     # ---- caixa Sim/Nao quando o Claude pede permissao (hook PermissionRequest)
+    # ---- controle do PC (mouse, teclado, tela)
+    def _computer_changed(self, on: bool):
+        self.computer_on = on; self.computer_grant_until = 0.0
+        if not on:
+            self.ring.hide(); self.bubble.say("Controle do PC desligado", 2200)
+
+    def stop_computer(self):
+        """Parada de emergencia: desliga o controle e nega o que estiver na fila."""
+        for msg, h in list(self.asks):
+            if msg.get("kind") == "computer":
+                h.answer("deny")
+        self.asks = [a for a in self.asks if a[0].get("kind") != "computer"]
+        if self.askbox.isVisible() and getattr(self, "_cur_kind", "") == "computer":
+            self.askbox._done("deny")
+        self.chat.set_computer(False)
+
+    def _computer_ask(self, msg: dict, handle):
+        if not self.computer_on:                               # chave geral desligada: nega na hora
+            handle.answer("deny"); return
+        if msg.get("x") is not None:
+            self.ring.show_at(float(msg["x"]), float(msg["y"]))
+        danger = bool(msg.get("danger"))
+        if time.time() < self.computer_grant_until and not danger:      # janela liberada pelo usuario
+            handle.answer("allow"); self.set_mode("claude", "inspecting", 2500); self.bubble.say("🖱 Claude está mexendo no PC", 2500); return
+        class GrantAsk:
+            chat = False
+            def __init__(inner, h): inner.h, inner.id = h, h.id
+            def answer(inner, decision):
+                if decision == "session":
+                    self.computer_grant_until = time.time() + 300; self.bubble.say("Liberado por 5 minutos", 2500); decision = "allow"
+                inner.h.answer(decision)
+        m2 = dict(msg); m2["always"] = "" if danger else "Liberar por 5 min"
+        self.asks.append((m2, GrantAsk(handle)))
+        if not self.askbox.isVisible():
+            self._ask_next()
+
     def _ask_in(self, msg: dict, handle):
+        if msg.get("kind") == "computer":
+            self._computer_ask(msg, handle); return
         if not self.settings.ask_box or not self.settings.react:
             handle.answer(""); return                    # devolve ao terminal
         self.asks.append((msg, handle))
@@ -236,6 +277,7 @@ class Pet(QWidget):
             self.set_mode("idle", "idle", 1000)
             return
         msg, _ = self.asks[0]
+        self._cur_kind = msg.get("kind", "")
         self.last_activity.restart(); self.bubble.hide()
         self.set_mode("claude", "alert", 120000)
         self.askbox.ask(msg.get("question", "Permitir?"), msg.get("detail", ""), bool(msg.get("danger")), msg.get("cwd", ""), msg.get("always", ""))
@@ -460,6 +502,8 @@ class Pet(QWidget):
         m.addAction("Abrir chat").triggered.connect(self.toggle_chat)
         m.addAction("Abrir no terminal").triggered.connect(self.open_terminal)
         m.addAction("Conta e configuração…").triggered.connect(self.open_setup)
+        if self.computer_on:
+            m.addAction("■ Parar o controle do PC").triggered.connect(self.stop_computer)
         m.addAction("Esconder bichinho (volta pela bandeja)").triggered.connect(self.toggle_visible)
         m.addSeparator()
         m.addAction("Sair").triggered.connect(QApplication.quit)

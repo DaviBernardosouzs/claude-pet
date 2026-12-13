@@ -69,6 +69,16 @@ Mede de onde vem o gasto e deixa cortar com um clique, sem instalar nada de terc
 - **Ferramentas que ajudam:** RTK, ccusage, claude-code-router, context-mode e Token Optimizer, com estrelas e licença (verificadas no
   GitHub em 13/12/2026). Os números de economia dessas ferramentas são autodeclarados; nenhuma é instalada pelo pet sem você pedir.
 
+## Controle do PC (mouse, teclado e tela)
+
+Como o «computer use» do Claude no desktop: o botão **🖱 PC** no chat deixa o Claude ver a tela e mexer no mouse e no teclado.
+
+- **Desligado por padrão**, vale só na conversa em que você liga (confirmação) e **não gasta nada de contexto enquanto desligado**: as ferramentas nem são carregadas.
+- Ver a tela não pede aprovação (cada print gasta tokens). **Clicar, arrastar, rolar, teclar e digitar pedem a sua aprovação no bichinho, a cada ação**, ou por **5 minutos** se você liberar. Teclas perigosas (Alt+F4, Ctrl+Q…) sempre perguntam.
+- Um **anel vermelho** marca onde ele vai agir. Menu do bichinho > **■ Parar o controle do PC** nega tudo e desliga. Pet fechado = nenhuma ação (negado).
+- Limite de 60 ações por minuto. Nunca vale para agentes de fundo.
+- Funciona no Wayland (KDE): usa mouse e teclado virtuais do `/dev/uinput` e o Spectacle para o print. `claude-pet doctor` diz se falta algo (normalmente permissão no `/dev/uinput`).
+
 ## Eficiência: use o Claude melhor e gaste menos
 - **Medidor de contexto e custo:** uma barra fina sob o cabeçalho do chat (verde, âmbar, vermelha) mostra quanto da janela do modelo já
   foi usada, e o cabeçalho mostra «34% do contexto · US$ 0,12». Os números vêm do próprio Claude Code (tokens de entrada e cache,
