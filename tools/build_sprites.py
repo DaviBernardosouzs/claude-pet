@@ -7,10 +7,12 @@ deitado sob o livro (ref3). Animacoes sao montadas de forma procedural.
 import json, pathlib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-W, H = 32, 36
+W, H = 32, 38
 C = {"O": "#FB815A", "D": "#DB5D2F", "L": "#F8BD9D", "K": "#0A0A0A", "W": "#FFFDF5",
      "G": "#26242B", "g": "#47454B", "w": "#E6E5EA", "Y": "#FEF3DF", "B": "#F4D7AF",
-     "b": "#D98531", "S": "#8F4A1A"}
+     "b": "#D98531", "S": "#8F4A1A",
+     "h": "#FF9A7C", "s": "#EE6F47", "P": "#FF6F83", "M": "#A63D1F",   # brilho, sombra do corpo, bochecha, boca
+     "X": "#4A000000", "x": "#2A000000"}                              # sombra no chao (ARGB)
 BX, BY = 4, 20      # canto do corpo em pe
 BW, BH = 17, 13
 
@@ -26,6 +28,15 @@ def rect(g, r0, c0, h, w, k):
         for c in range(c0, c0 + w):
             put(g, r, c, k)
 
+def shadow(g, c0=BX + 1, c1=BX + BW - 2):
+    """Sombra suave no chao, em duas camadas (nao depende de dy: fica no chao quando ele pula)."""
+    for c in range(c0, c1 + 1):
+        g.setdefault((H - 2, c), "X")
+    for c in range(c0 + 2, c1 - 1):
+        g.setdefault((H - 1, c), "x")
+    for c in (c0 - 1, c1 + 1):
+        g.setdefault((H - 2, c), "x")
+
 # ---------- personagem em pe (ref1)
 LEGS = [(1, 2), (4, 5), (12, 13), (15, 16)]   # colunas relativas ao corpo (inicio, fim)
 
@@ -34,6 +45,21 @@ def standing(dy=0, dx=0, eyes="open", eye_shift=0, arm_l=0, arm_r=0, lift=(0, 0,
     rect(g, BY + dy, BX + dx, BH, BW, "O")
     rect(g, BY + 7 + dy + arm_l, BX - 3 + dx, 3, 3, "O")           # braco esquerdo
     rect(g, BY + 7 + dy + arm_r, BX + BW + dx, 3, 3, "O")          # braco direito
+    # volume em pixel art: cantos arredondados, brilho no topo, sombra embaixo e a direita
+    for r, c in ((0, 0), (0, BW - 1), (BH - 1, 0), (BH - 1, BW - 1)):
+        g.pop((BY + r + dy, BX + c + dx), None)
+    for c in range(1, BW - 1):
+        put(g, BY + dy, BX + c + dx, "h")
+        put(g, BY + BH - 1 + dy, BX + c + dx, "s")
+    for r in range(1, BH - 1):
+        put(g, BY + r + dy, BX + BW - 1 + dx, "s")
+    put(g, BY + 1 + dy, BX + 1 + dx, "h")
+    for aa in (arm_l, arm_r):
+        pass
+    rect(g, BY + 9 + dy + arm_l, BX - 3 + dx, 1, 3, "s"); rect(g, BY + 9 + dy + arm_r, BX + BW + dx, 1, 3, "s")
+    if eyes == "open":
+        rect(g, BY + 7 + dy, BX + 1 + dx, 1, 2, "P"); rect(g, BY + 7 + dy, BX + BW - 3 + dx, 1, 2, "P")   # bochechas
+        put(g, BY + 7 + dy, BX + 7 + dx, "M"); put(g, BY + 8 + dy, BX + 8 + dx, "M"); put(g, BY + 7 + dy, BX + 9 + dx, "M")  # sorriso
     if patch:  # detalhe mais escuro da ref1 (mao/lapis), canto inferior direito
         for i, (r, c) in enumerate([(8, 13), (9, 14), (10, 14), (11, 15), (12, 15), (9, 15)]):
             put(g, BY + r + dy, BX + c + dx, "D")
@@ -45,7 +71,10 @@ def standing(dy=0, dx=0, eyes="open", eye_shift=0, arm_l=0, arm_r=0, lift=(0, 0,
             rect(g, BY + 4 + dy, BX + c + dx, 1, 1, "K")
     for i, (a, b) in enumerate(LEGS):
         h = 3 - lift[i]
-        rect(g, BY + BH + dy, BX + a + dx, h - dy if dy > 0 else h, b - a + 1, "O")
+        hh = h - dy if dy > 0 else h
+        rect(g, BY + BH + dy, BX + a + dx, hh, b - a + 1, "O")
+        rect(g, BY + BH + dy + hh - 1, BX + a + dx, 1, b - a + 1, "s")
+    shadow(g)
     return g
 
 # ---------- balao de pensamento (traçado da ref1)
@@ -93,6 +122,12 @@ def typing(hand=0, blink=False):
     if not blink:
         rect(g, top + 3, 8, 3, 1, "K"); rect(g, top + 3, 18, 3, 1, "K")
     rect(g, top + 12, 21, 3, 2, "O")                               # perna que aparece a direita
+    for c in range(6, 21):
+        put(g, top, c, "h"); put(g, top + 11, c, "s")
+    for r in range(1, 11):
+        put(g, top + r, 21, "s")
+    rect(g, top + 6, 7, 1, 2, "P"); rect(g, top + 6, 17, 1, 2, "P")   # bochechas
+    shadow(g, 4, 24)
     # notebook: tela inclinada (parte de tras) + base
     for i, r in enumerate(range(27, 33)):
         rect(g, r, 2 + (r - 27) // 2, 1, 13 - (r - 27) // 2, "G")
@@ -116,6 +151,7 @@ def lying(breath=0, eyes="closed", z=0):
         rect(g, 31, 8, 1, 3, "K"); rect(g, 31, 17, 1, 3, "K")
     else:
         rect(g, 30, 9, 2, 2, "K"); rect(g, 30, 18, 2, 2, "K")
+    shadow(g, 3, 27)
     t = 29 - breath
     rect(g, t - 4, 7, 4, 10, "B")                                  # pagina esq
     rect(g, t - 5, 16, 5, 11, "Y")                                 # pagina dir

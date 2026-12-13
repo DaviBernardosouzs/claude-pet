@@ -26,8 +26,9 @@ class Pet(QWidget):
         super().__init__(None, Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint
                          | Qt.WindowType.ToolTip | Qt.WindowType.WindowDoesNotAcceptFocus
 )
-        # Sem WA_TranslucentBackground: janela translucida leva o blur do KWin (caixa atras).
-        # Em vez disso a forma da janela e o proprio contorno do sprite (mascara XShape).
+        # Janela translucida (para a sombra suave no chao). O KWin Better Blur nao desfoca a
+        # classe `claude-pet` (veja o README); a mascara XShape limita o clique ao corpo e a sombra.
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self._mask_key = None
         base = sprites.get("idle")
@@ -193,6 +194,9 @@ class Pet(QWidget):
     def paintEvent(self, _):
         self._update_mask()
         p = QPainter(self)
+        p.setCompositionMode(QPainter.CompositionMode.CompositionMode_Source)
+        p.fillRect(self.rect(), Qt.GlobalColor.transparent)
+        p.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
         self.anim.paint(p, self.anim_clock.elapsed(), SCALE, self.flip)
 
     # ---- mouse
