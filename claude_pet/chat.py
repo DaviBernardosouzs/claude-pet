@@ -4,7 +4,7 @@ from PySide6.QtCore import QEvent, QObject, QProcess, QProcessEnvironment, QSize
 from PySide6.QtGui import QColor, QDesktopServices, QFont, QKeyEvent, QPainter
 from .settings import Settings
 from PySide6.QtWidgets import (QApplication, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton,
-                               QCheckBox, QComboBox, QGridLayout, QInputDialog, QMenu, QLineEdit, QListWidget, QScrollArea, QSlider, QListWidgetItem, QStackedWidget, QTextBrowser, QVBoxLayout, QWidget)
+                               QCheckBox, QComboBox, QGridLayout, QInputDialog, QMenu, QFrame, QLineEdit, QListWidget, QScrollArea, QSlider, QListWidgetItem, QStackedWidget, QTextBrowser, QVBoxLayout, QWidget)
 
 from . import history, render, sprites
 from .hook import describe
@@ -180,6 +180,15 @@ class ClaudeRunner(QObject):
                 self.delta.emit("\n\n⚠ " + self._err.strip().splitlines()[-1])
             self.finished.emit(False)
 
+ACTIONS = [
+    ("Explicar", "Explique de forma clara e curta, em português: {ref}"),
+    ("Resumir", "Resuma em poucos pontos objetivos: {ref}"),
+    ("Revisar", "Revise e aponte problemas, riscos e correções concretas: {ref}"),
+    ("Traduzir", "Traduza para o português (se já estiver em português, para o inglês): {ref}"),
+    ("Salvar no cérebro", "Use o skill save para guardar no meu cérebro do Obsidian o que for importante de: {ref}"),
+    ("Perguntar…", ""),
+]
+
 class Composer(QPlainTextEdit):
     submit = Signal()
 
@@ -233,6 +242,13 @@ QComboBox QAbstractItemView {{ background:{render.PANEL}; color:{render.TEXT}; s
 QPushButton#mchip {{ background:transparent; color:{render.MUTED}; border:1px solid {render.BORDER}; border-radius:10px; padding:3px 10px; font-family:Inter; font-size:11px; }}
 QPushButton#mchip:hover {{ color:{render.TEXT}; border-color:{render.MUTED}; }}
 QPushButton#mchip[on="true"] {{ color:{render.ACCENT}; border-color:{render.ACCENT}; }}
+QFrame#attach {{ background:{render.PANEL}; border:1px solid {render.BORDER}; border-radius:14px; }}
+QLabel#attname {{ color:{render.TEXT}; font-family:Inter; font-size:12px; font-weight:600; }}
+QLabel#attsub {{ color:{render.MUTED}; font-family:Inter; font-size:10px; }}
+QPushButton#act {{ background:#3a3936; color:{render.TEXT}; border:none; border-radius:9px; padding:6px 10px; font-family:Inter; font-size:11px; font-weight:600; }}
+QPushButton#act:hover {{ background:{render.ACCENT}; color:#fff; }}
+QPushButton#attx {{ background:transparent; color:{render.MUTED}; border:none; font-size:12px; padding:0 4px; }}
+QPushButton#attx:hover {{ color:{render.TEXT}; }}
 QFrame#composer {{ background:{render.PANEL}; border:1px solid {render.BORDER}; border-radius:16px; }}
 QPlainTextEdit {{ background:transparent; border:none; color:{render.TEXT}; font-family:Inter; font-size:13px; }}
 QPushButton#send {{ background:{render.ACCENT}; color:#fff; border:none; border-radius:15px; font-size:15px; font-weight:700; }}
@@ -578,7 +594,19 @@ class ChatWindow(QWidget):
         for b in (self.model_b, self.chrome_b, self.mode_b):
             chips.addWidget(b)
         chips.addStretch()
-        wrap.addLayout(chips); wrap.addWidget(box)
+        self.att = None                                    # anexo atual: {"kind","ref","label","sub"}
+        self.att_box = QFrame(); self.att_box.setObjectName("attach"); self.att_box.hide()
+        al = QVBoxLayout(self.att_box); al.setContentsMargins(12, 8, 8, 10); al.setSpacing(6)
+        top = QHBoxLayout(); self.att_name = QLabel(); self.att_name.setObjectName("attname"); self.att_sub = QLabel(); self.att_sub.setObjectName("attsub")
+        col = QVBoxLayout(); col.setSpacing(0); col.addWidget(self.att_name); col.addWidget(self.att_sub)
+        x = QPushButton("✕"); x.setObjectName("attx"); x.setCursor(Qt.CursorShape.PointingHandCursor); x.clicked.connect(self.clear_attachment)
+        top.addLayout(col, 1); top.addWidget(x, 0, Qt.AlignmentFlag.AlignTop); al.addLayout(top)
+        grid = QGridLayout(); grid.setSpacing(6)
+        for i, (label, _tpl) in enumerate(ACTIONS):
+            b = QPushButton(label); b.setObjectName("act"); b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.clicked.connect(lambda _=False, l=label: self.run_action(l)); grid.addWidget(b, i // 3, i % 3)
+        al.addLayout(grid)
+        wrap.addWidget(self.att_box); wrap.addLayout(chips); wrap.addWidget(box)
         lay.addWidget(self.composer_wrap)
         self._collapsed = False; self._big = False
         self._was_active = False       # so minimiza ao perder o foco depois de ter tido
@@ -600,6 +628,30 @@ class ChatWindow(QWidget):
         self._first = True
         self._label()
         self._render()
+
+    # ---- anexos: arquivo, pasta, imagem, texto ou link soltos no bichinho
+    def attach(self, kind: str, ref: str, label: str, sub: str = ""):
+        """ref = trecho que entra no prompt ('o arquivo `/x`', 'o texto abaixo: ...')."""
+        self.att = {"kind": kind, "ref": ref, "label": label, "sub": sub}
+        self.att_name.setText(label if len(label) <= 46 else label[:45] + "…"); self.att_sub.setText(sub)
+        self.att_box.show(); self._enter_chat()
+        if self._collapsed:
+            self.toggle_minimize()
+        self.input.setFocus()
+
+    def clear_attachment(self):
+        self.att = None; self.att_box.hide()
+
+    def run_action(self, label: str):
+        if self.runner.busy or not self.att:
+            return
+        tpl = dict(ACTIONS)[label]
+        if not tpl:                                  # "Perguntar…": so foca a caixa; o anexo vai junto
+            self.input.setFocus(); return
+        self._send_text(tpl.format(ref=self.att["ref"]), shown=f"{label}: {self.att['label']}")
+
+    def _compose_with_attachment(self, text: str) -> str:
+        return f"{text}\n\nContexto anexado: {self.att['ref']}" if self.att else text
 
     # ---- modelo, Claude in Chrome e modo de permissao do chat
     MODELS = [("", "Padrão do Claude Code"), ("fable", "Fable"), ("opus", "Opus"), ("sonnet", "Sonnet"), ("haiku", "Haiku")]
@@ -770,12 +822,18 @@ class ChatWindow(QWidget):
         if not text or self.runner.busy:
             return
         self.input.clear()
+        self._send_text(self._compose_with_attachment(text), shown=text + (f"  📎 {self.att['label']}" if self.att else ""))
+
+    def _send_text(self, prompt: str, shown: str):
+        if self.runner.busy:
+            return
         if self.doc is not None or self.stack.currentIndex() != 0:
             self._enter_chat()
-        self.messages.append({"role": "user", "text": text})
+        self.clear_attachment()
+        self.messages.append({"role": "user", "text": shown})
         self.messages.append({"role": "assistant", "parts": []})
         self._first = True; self._stick = True
-        self.runner.ask(text)
+        self.runner.ask(prompt)
         self._render()
 
     def new_chat(self):

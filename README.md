@@ -9,6 +9,16 @@ uv run claude-pet
 ```
 No Wayland (KDE) roda via XWayland (`QT_QPA_PLATFORM=xcb`) para poder se posicionar livremente.
 
+## Ação rápida: solte qualquer coisa no bichinho
+O diferencial: **arraste um arquivo, uma pasta, um print, um texto selecionado ou um link para cima do bichinho** (ele vira detetive
+quando você está passando por cima) e o chat abre com o anexo e os botões **Explicar · Resumir · Revisar · Traduzir · Salvar no
+cérebro · Perguntar…**. Ou copie algo e use o botão direito > **Perguntar sobre o que copiei** (também na bandeja do sistema).
+- Arquivo/pasta/imagem: o Claude lê pelo caminho (ferramenta `Read`), então vale para código, PDF, planilha, log, print…
+- Link: ele abre e lê a página (com o Claude in Chrome ligado, se precisar).
+- Texto: entra direto no prompt (até 12 mil caracteres).
+- **Salvar no cérebro** usa o skill `save` para gravar o que importa no seu vault do Obsidian.
+- Dá para digitar uma pergunta junto: o anexo vai como contexto.
+
 ## O chat é um Claude Code de verdade
 O chat do pet roda o seu `claude` em modo `stream-json` (um processo vivo por conversa), então ele enxerga o seu PC como o
 Claude normal: lê, procura, edita e roda comandos, parte da sua pasta pessoal (`~`) ou da pasta do projeto escolhido, e usa os

@@ -9,6 +9,7 @@ from .bridge import Bridge
 from .askbox import AskBox
 from .bubble import Bubble
 from .chat import ChatWindow, ClaudeRunner
+from .quick import from_mime
 from .settings import Settings
 
 SPEED = 90.0           # px/s andando
@@ -22,6 +23,9 @@ TOOL_ANIM = {"Read": "reading", "Grep": "inspecting", "Glob": "inspecting", "Web
              "Edit": "typing", "MultiEdit": "typing", "Write": "typing", "NotebookEdit": "typing", "Bash": "typing"}
 CHAT_ANIM = {"thinking": "thinking", "typing": "typing", "idle": "done", "error": "error"}
 
+def from_mime_ok(mime) -> bool:
+    return mime.hasUrls() or mime.hasText() or mime.hasImage()
+
 class Pet(QWidget):
     def __init__(self, cwd: str):
         super().__init__(None, Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint
@@ -31,6 +35,7 @@ class Pet(QWidget):
         # classe `claude-pet` (veja o README); a mascara XShape limita o clique ao corpo e a sombra.
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        self.setAcceptDrops(True)                  # solte arquivo, pasta, print, texto ou link no bichinho
         self._mask_key = None
         self.settings = Settings.load()
         sprites.configure(self.settings.accessory, self.settings.theme, self.settings.shadow)
@@ -78,6 +83,7 @@ class Pet(QWidget):
         self.tray.setToolTip("Claude Pet")
         m = QMenu()
         m.addAction("Mostrar / esconder bichinho").triggered.connect(self.toggle_visible)
+        m.addAction("Perguntar sobre o que copiei").triggered.connect(self.ask_clipboard)
         m.addAction("Abrir chat").triggered.connect(self.toggle_chat)
         m.addSeparator()
         m.addAction("Sair").triggered.connect(QApplication.quit)
@@ -211,6 +217,38 @@ class Pet(QWidget):
         """Aviso na area de notificacoes, so se o chat do pet nao estiver na sua frente."""
         if self.settings.notify and not (self.chat.isVisible() and self.chat.isActiveWindow()):
             self.tray.showMessage(title, message, QSystemTrayIcon.MessageIcon.NoIcon, 7000)
+
+    # ---- solte algo no bichinho: vira anexo no chat com botoes de acao
+    def dragEnterEvent(self, e):
+        if from_mime_ok(e.mimeData()):
+            e.acceptProposedAction()
+            if self.mode not in ("claude", "chat", "fall"):
+                self.set_mode("idle", "inspecting", 60000)      # "o que e isso?" (detetive)
+        else:
+            e.ignore()
+
+    def dragLeaveEvent(self, e):
+        if self.anim.name == "inspecting" and self.mode == "idle":
+            self.set_mode("idle", "idle", 800)
+
+    def dropEvent(self, e):
+        e.acceptProposedAction()
+        self.quick_attach(e.mimeData())
+
+    def quick_attach(self, mime):
+        att = from_mime(mime)
+        if not att:
+            self.bubble.say("Não consegui ler isso", 2500); self.set_mode("idle", "error", 1500); return
+        kind, ref, label, sub = att
+        self.last_activity.restart()
+        if not self.chat.isVisible():
+            self.chat.show_near(self.x_center() - 220, self.y())
+        self.chat.attach(kind, ref, label, sub)
+        self.set_mode("chat", "happy", 2200)
+
+    def ask_clipboard(self):
+        """Menu/bandeja: 'Perguntar sobre o que copiei'."""
+        self.quick_attach(QApplication.clipboard().mimeData())
 
     # ---- carinho: o mouse parado em cima por um instante
     def enterEvent(self, e):
@@ -370,6 +408,7 @@ class Pet(QWidget):
         a = QAction("Me seguir", m, checkable=True, checked=self.follow)
         a.toggled.connect(self._set_follow)
         m.addAction(a)
+        m.addAction("Perguntar sobre o que copiei").triggered.connect(self.ask_clipboard)
         m.addAction("Abrir chat").triggered.connect(self.toggle_chat)
         m.addAction("Abrir no terminal").triggered.connect(self.open_terminal)
         m.addAction("Esconder bichinho (volta pela bandeja)").triggered.connect(self.toggle_visible)
