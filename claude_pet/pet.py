@@ -1,0 +1,201 @@
+"""Janela do mascote: anda pela base da tela, segue o cursor, abre o mini chat ao clicar."""
+import os, random, shutil, subprocess
+from PySide6.QtCore import QElapsedTimer, QPoint, QTimer, Qt, Signal
+from PySide6.QtGui import QAction, QCursor, QPainter
+from PySide6.QtWidgets import QApplication, QMenu, QWidget
+
+from . import sprites
+from .chat import ChatWindow, ClaudeRunner
+
+SCALE = 0.5
+SPEED = 90.0           # px/s andando
+FOLLOW_SPEED = 150.0
+SLEEP_AFTER_MS = 120_000
+FEET_PAD = 25          # unidades em branco abaixo dos pes na animacao
+IDLES = ["idle", "idle-breathe", "idle-look-around"]
+GAGS = ["gag-coffee", "gag-dance", "gag-nap", "gag-robot", "gag-prompt", "gag-tokens", "gag-buffering"]
+CHAT_ANIM = {"thinking": "thinking", "typing": "typing", "idle": "done", "error": "error"}
+
+class Pet(QWidget):
+    def __init__(self, cwd: str):
+        super().__init__(None, Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint
+                         | Qt.WindowType.ToolTip | Qt.WindowType.WindowDoesNotAcceptFocus
+)
+        # Sem WA_TranslucentBackground: janela translucida leva o blur do KWin (caixa atras).
+        # Em vez disso a forma da janela e o proprio contorno do sprite (mascara XShape).
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        self._mask_key = None
+        base = sprites.get("idle")
+        self.resize(int(base.w * SCALE), int(base.h * SCALE))
+        self.cwd = cwd
+        self.runner = ClaudeRunner(cwd)
+        self.chat = ChatWindow(self.runner)
+        self.chat.expand_terminal.connect(self.open_terminal)
+        self.chat.typing_changed.connect(self._on_chat_state)
+        self.anim = sprites.get("greeting")
+        self.anim_clock = QElapsedTimer(); self.anim_clock.start()
+        self.mode = "greeting"        # greeting | idle | walk | follow | chat | sleep | drag
+        self.mode_until = 4000
+        self.follow = False
+        self.dir = 1
+        self.flip = False
+        self.x = 100.0
+        self.last_activity = QElapsedTimer(); self.last_activity.start()
+        self._press: QPoint | None = None
+        self._dragging = False
+        self.clock = QElapsedTimer(); self.clock.start()
+        self.timer = QTimer(self); self.timer.timeout.connect(self._tick); self.timer.start(33)
+        self._place_ground()
+
+    # ---- geometria
+    def screen_geo(self):
+        scr = QApplication.screenAt(self.geometry().center()) or QApplication.primaryScreen()
+        return scr.availableGeometry()
+
+    def _ground_y(self):
+        g = self.screen_geo()
+        return int(g.bottom() - self.height() + FEET_PAD * SCALE) + 1
+
+    def _place_ground(self):
+        g = self.screen_geo()
+        self.x = min(max(g.left(), self.x), g.right() - self.width())
+        self.move(int(self.x), self._ground_y())
+
+    # ---- estados
+    def set_mode(self, mode: str, anim: str, duration_ms: int | None = None):
+        if mode == self.mode and self.anim.name == anim:
+            return
+        self.mode = mode
+        self.anim = sprites.get(anim)
+        self.anim_clock.restart()
+        self.mode_until = duration_ms if duration_ms is not None else 0
+
+    def _on_chat_state(self, state: str):
+        self.last_activity.restart()
+        if state in ("thinking", "typing"):
+            self.set_mode("chat", CHAT_ANIM[state])
+        else:
+            self.set_mode("chat", CHAT_ANIM[state], 3500)
+
+    def _pick_next(self):
+        r = random.random()
+        if self.follow:
+            self.set_mode("follow", "walking"); return
+        if r < 0.45:
+            self.dir = random.choice((-1, 1)); self.flip = self.dir < 0
+            self.set_mode("walk", "walking", random.randint(2500, 7000))
+        elif r < 0.55:
+            self.set_mode("idle", random.choice(GAGS), 11000)
+        else:
+            self.set_mode("idle", random.choice(IDLES), random.randint(4000, 9000))
+
+    def _tick(self):
+        dt = self.clock.restart() / 1000.0
+        if self.mode in ("drag",):
+            self.update(); return
+        elapsed_mode = self.anim_clock.elapsed()
+        g = self.screen_geo()
+        chat_open = self.chat.isVisible()
+        if self.mode == "chat":
+            if self.mode_until and elapsed_mode > self.mode_until:
+                self.set_mode("idle", "waiting-for-you" if chat_open else "idle")
+        elif self.mode == "sleep":
+            pass
+        elif self.last_activity.elapsed() > SLEEP_AFTER_MS and not self.follow:
+            self.set_mode("sleep", "asleep")
+        elif self.mode == "walk":
+            self.x += self.dir * SPEED * dt
+            if self.x <= g.left() or self.x >= g.right() - self.width():
+                self.dir *= -1; self.flip = self.dir < 0
+            if elapsed_mode > self.mode_until:
+                self._pick_next()
+        elif self.mode == "follow" or self.follow:
+            tx = QCursor.pos().x() - self.width() / 2
+            d = tx - self.x
+            if abs(d) > 70:
+                self.dir = 1 if d > 0 else -1; self.flip = self.dir < 0
+                self.x += self.dir * FOLLOW_SPEED * dt
+                self.set_mode("follow", "walking")
+            else:
+                self.set_mode("follow", "idle")
+        elif self.mode in ("idle", "greeting"):
+            if elapsed_mode > max(self.mode_until, 1):
+                self._pick_next()
+        self._place_ground()
+        self.update()
+
+    # ---- desenho
+    def _update_mask(self):
+        fr = self.anim.frame_at(self.anim_clock.elapsed())
+        key = (self.anim.name, fr, self.flip)
+        if key != self._mask_key:
+            self._mask_key = key
+            self.setMask(self.anim.mask(fr, SCALE, self.flip, self.width()))
+
+    def paintEvent(self, _):
+        self._update_mask()
+        p = QPainter(self)
+        self.anim.paint(p, self.anim_clock.elapsed(), SCALE, self.flip)
+
+    # ---- mouse
+    def mousePressEvent(self, e):
+        if e.button() == Qt.MouseButton.LeftButton:
+            self._press = e.globalPosition().toPoint()
+            self._dragging = False
+            self.last_activity.restart()
+
+    def mouseMoveEvent(self, e):
+        if self._press is None:
+            return
+        pos = e.globalPosition().toPoint()
+        if not self._dragging and (pos - self._press).manhattanLength() > 6:
+            self._dragging = True
+            self.set_mode("drag", "error")
+        if self._dragging:
+            self.x = pos.x() - self.width() / 2
+            self.move(int(self.x), pos.y() - self.height() // 2)
+
+    def mouseReleaseEvent(self, e):
+        if e.button() != Qt.MouseButton.LeftButton or self._press is None:
+            return
+        was_drag = self._dragging
+        self._press = None; self._dragging = False
+        if was_drag:
+            self.set_mode("idle", "idle", 1500)
+        else:
+            self.toggle_chat()
+
+    def toggle_chat(self):
+        if self.chat.isVisible():
+            self.chat.hide(); self.set_mode("idle", "idle", 2000)
+        else:
+            self.chat.show_near(self.x_center() - 180, self.y())
+            self.set_mode("chat", "greeting", 2500)
+        self.last_activity.restart()
+
+    def x_center(self):
+        return int(self.x + self.width() / 2)
+
+    def contextMenuEvent(self, e):
+        m = QMenu(self)
+        a = QAction("Me seguir", m, checkable=True, checked=self.follow)
+        a.toggled.connect(self._set_follow)
+        m.addAction(a)
+        m.addAction("Abrir chat").triggered.connect(self.toggle_chat)
+        m.addAction("Abrir no terminal").triggered.connect(self.open_terminal)
+        m.addSeparator()
+        m.addAction("Sair").triggered.connect(QApplication.quit)
+        m.exec(e.globalPos())
+
+    def _set_follow(self, on: bool):
+        self.follow = on
+        self.last_activity.restart()
+        self._pick_next() if on else self.set_mode("idle", "idle", 1000)
+
+    def open_terminal(self):
+        cmd = ["claude"]
+        if self.runner.session_id:
+            cmd += ["--resume", self.runner.session_id]
+        term = shutil.which("konsole")
+        if term:
+            subprocess.Popen([term, "--workdir", self.cwd, "-e", *cmd], start_new_session=True)
