@@ -38,11 +38,11 @@ def standing(dy=0, dx=0, eyes="open", eye_shift=0, arm_l=0, arm_r=0, lift=(0, 0,
         for i, (r, c) in enumerate([(8, 13), (9, 14), (10, 14), (11, 15), (12, 15), (9, 15)]):
             put(g, BY + r + dy, BX + c + dx, "D")
     if eyes == "open":
-        for c in (3 + eye_shift, 12 + eye_shift):
-            rect(g, BY + 3 + dy, BX + c + dx, 3, 2, "K")
+        for c in (3 + eye_shift, 13 + eye_shift):
+            rect(g, BY + 3 + dy, BX + c + dx, 3, 1, "K")
     elif eyes == "half":
-        for c in (3 + eye_shift, 12 + eye_shift):
-            rect(g, BY + 4 + dy, BX + c + dx, 1, 2, "K")
+        for c in (3 + eye_shift, 13 + eye_shift):
+            rect(g, BY + 4 + dy, BX + c + dx, 1, 1, "K")
     for i, (a, b) in enumerate(LEGS):
         h = 3 - lift[i]
         rect(g, BY + BH + dy, BX + a + dx, h - dy if dy > 0 else h, b - a + 1, "O")
@@ -91,7 +91,7 @@ def typing(hand=0, blink=False):
     rect(g, top, 5, 12, 17, "O")                                   # corpo
     rect(g, top + 6, 2, 3, 3, "O"); rect(g, top + 6, 22, 3, 3, "O")  # bracos
     if not blink:
-        rect(g, top + 3, 8, 3, 2, "K"); rect(g, top + 3, 17, 3, 2, "K")
+        rect(g, top + 3, 8, 3, 1, "K"); rect(g, top + 3, 18, 3, 1, "K")
     rect(g, top + 12, 21, 3, 2, "O")                               # perna que aparece a direita
     # notebook: tela inclinada (parte de tras) + base
     for i, r in enumerate(range(27, 33)):
