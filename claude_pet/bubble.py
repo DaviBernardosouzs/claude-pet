@@ -1,14 +1,15 @@
-"""Balao de fala em pixel art acima do mascote."""
-from PySide6.QtCore import QRect, QTimer, Qt
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QRegion
+"""Balao de fala minimalista: pilula escura com ponto laranja."""
+from PySide6.QtCore import QRect, QRectF, QTimer, Qt
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen
 from PySide6.QtWidgets import QApplication, QWidget
 
-PX = 3  # tamanho do "pixel" das bordas
+PAD_X, PAD_Y, DOT = 14, 7, 6
 
 class Bubble(QWidget):
     def __init__(self):
         super().__init__(None, Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint
                          | Qt.WindowType.ToolTip | Qt.WindowType.WindowDoesNotAcceptFocus)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)  # o KWin nao desfoca a classe claude-pet
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.font_ = QFont("Inter", 9)
@@ -20,18 +21,10 @@ class Bubble(QWidget):
     def say(self, text: str, ms: int = 0):
         self.text = text
         fm = QFontMetrics(self.font_)
-        w = fm.horizontalAdvance(text) + PX * 8
-        h = fm.height() + PX * 6
-        self.resize(w, h)
-        # cantos "cortados" em degrau: visual de pixel art, sem alpha (evita o blur do KWin)
-        r = QRegion(QRect(PX, 0, w - 2 * PX, h)) | QRegion(QRect(0, PX, w, h - 2 * PX))
-        self.setMask(r)
+        self.resize(fm.horizontalAdvance(text) + PAD_X * 2 + DOT + 8 + 2, fm.height() + PAD_Y * 2 + 2)
         self.update()
         self.show()
-        if ms:
-            self.hide_timer.start(ms)
-        else:
-            self.hide_timer.stop()
+        self.hide_timer.start(ms) if ms else self.hide_timer.stop()
 
     def follow(self, pet_geo: QRect):
         scr = QApplication.screenAt(pet_geo.center()) or QApplication.primaryScreen()
@@ -42,9 +35,15 @@ class Bubble(QWidget):
 
     def paintEvent(self, _):
         p = QPainter(self)
-        p.fillRect(self.rect(), QColor("#1f1d1b"))
-        inner = self.rect().adjusted(PX, PX, -PX, -PX)
-        p.fillRect(inner, QColor("#FFFDF5"))
-        p.setPen(QColor("#1f1d1b"))
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        p.setPen(QPen(QColor("#3d3d3a"), 1))
+        p.setBrush(QColor(38, 38, 36, 245))
+        p.drawRoundedRect(r, r.height() / 2, r.height() / 2)
+        cy = r.center().y()
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor("#d97757"))
+        p.drawEllipse(QRectF(PAD_X, cy - DOT / 2, DOT, DOT))
+        p.setPen(QColor("#faf9f5"))
         p.setFont(self.font_)
-        p.drawText(inner, Qt.AlignmentFlag.AlignCenter, self.text)
+        p.drawText(QRectF(PAD_X + DOT + 8, r.top(), r.width(), r.height()), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, self.text)
