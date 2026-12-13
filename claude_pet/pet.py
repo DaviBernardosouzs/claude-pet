@@ -58,6 +58,7 @@ class Pet(QWidget):
         self.runner.permission.connect(self._ask_in_chat); self.runner.permission_gone.connect(self._ask_gone)
         self.tasks = self.chat.tasks; self._task_mode = False
         self.chat.context_warning.connect(self._context_warning)
+        self.chat.history.tasks_panel.sched.fire.connect(self._schedule_fired)
         self.tasks.permission.connect(self._ask_in_chat); self.tasks.permission_gone.connect(self._ask_gone)
         self.tasks.changed.connect(self._tasks_changed); self.tasks.done.connect(self._task_done)
         self.anim = sprites.get("greeting")
@@ -197,6 +198,11 @@ class Pet(QWidget):
             self._task_mode = False
             if self.mode == "claude" and not self.bubble.hide_timer.isActive():
                 self.bubble.hide(); self.set_mode("idle", "idle", 800)
+
+    def _schedule_fired(self, s):
+        if self.mode not in ("drag", "fall") and not self.askbox.isVisible():
+            self.set_mode("claude", "alert" if False else "typing", 6000); self.bubble.say(f"⏱ Agendado: {s.name[:34]}", 6000)
+        self._notify("Agente agendado iniciou", f"{s.name} · {s.project}")
 
     def _task_done(self, t):
         ok = t.status == "done"

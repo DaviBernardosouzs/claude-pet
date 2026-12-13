@@ -43,16 +43,23 @@ Mede de onde vem o gasto e deixa cortar com um clique, sem instalar nada de terc
   objetivo, contexto, restrições e como saber que está pronto. Entra na caixa de texto para você revisar; **Ctrl+Z** desfaz.
 - **Custo por tarefa e no dia:** cada tarefa mostra o gasto, e a aba Tarefas mostra o total de hoje.
 
-## Tarefas: delegue e volte quando estiver pronto
-No chat, `☰` > **Tarefas** (ou botão direito no bichinho > *Nova tarefa em segundo plano…*, ou **Ctrl+Enter** na caixa de texto):
-escreva o que quer ou escolha um modelo pronto, escolha o projeto e **Rodar**. Cada tarefa roda num `claude` próprio, **em segundo
-plano e em paralelo** (até 3 ao mesmo tempo, o resto espera na fila), com o modelo e o modo que estiverem escolhidos.
-- O bichinho mostra «⏳ 3 tarefas em andamento» e te avisa quando cada uma termina (balão + notificação do KDE), com o tempo gasto.
-- Se uma tarefa precisa de permissão, ela fica **▲ esperando você** e a caixa Sim/Não do bichinho aparece, com a etiqueta *tarefa*.
-- Clique numa tarefa para ver o resultado e **continuar a conversa** de onde ela parou. `✕` cancela ou remove.
-- Resumo do dia: «Hoje: 4 concluídas · 12 min delegados».
-- Modelos prontos (editáveis em `~/.config/claude-pet/prompts.json`): revisar o git diff, rodar testes e consertar, explicar o projeto,
-  resumo do dia, revisão de segurança, achar código morto. Os botões de ação rápida (abaixo) também têm *Rodar em segundo plano*.
+## Agentes: acompanhe, agende e crie
+No chat, `☰` > **Agentes** (ou botão direito no bichinho > *Nova tarefa em segundo plano…*, ou **Ctrl+Enter** na caixa de texto).
+- **Rodando agora:** as tarefas que o pet roda (em paralelo, até 3 ao mesmo tempo) **e** as sessões do Claude Code listadas por
+  `claude agents --json`: o seu terminal e os agentes em segundo plano (`claude --bg`). Para os de fundo: *Ver log*, *Abrir no terminal*
+  (`claude attach`), *Parar* e *Remover*. Atualiza a cada 4 s enquanto a aba está aberta.
+- **Agendados:** o próximo horário de cada um («próxima: amanhã 18:00 · dias úteis»), interruptor para ligar/desligar, *Rodar agora* e *Excluir*
+  (com Desfazer). Tipos: **uma vez**, **todo dia**, **dias úteis** e **dias da semana**. Se o pet estava fechado na hora, o agente ainda roda
+  ao abrir (até 6 h depois); depois disso espera a próxima vez.
+- **Novo agente ou agendamento:** nome, o que fazer (ou um modelo pronto), projeto, quando, modelo e **onde roda**:
+  *No pet* (as permissões passam pela caixa Sim/Não do bichinho) ou *Em segundo plano do Claude* (`claude --bg`: sobrevive ao pet, mas só
+  roda em pasta que você já aceitou como confiável no Claude, e as permissões ficam para o terminal).
+- **Concluídos** recentes, com o resultado e o gasto, para continuar a conversa de onde pararam.
+- O bichinho mostra «⏱ Agendado: nome» quando um agendamento dispara e «⏳ N tarefas em andamento» enquanto roda.
+- Importante: os agendamentos do próprio Claude Code (`/loop`, crons de sessão) só valem com uma sessão aberta e não persistem.
+  Estes ficam em `~/.config/claude-pet/schedules.json` e **dependem do pet estar aberto**.
+- Modelos prontos (editáveis em `~/.config/claude-pet/prompts.json`): revisar o git diff, rodar testes e consertar, explicar o projeto, resumo do dia,
+  revisão de segurança, achar código morto.
 
 ## Ação rápida: solte qualquer coisa no bichinho
 O diferencial: **arraste um arquivo, uma pasta, um print, um texto selecionado ou um link para cima do bichinho** (ele vira detetive
@@ -179,6 +186,9 @@ Estados: `idle`, `idle-breathe`, `idle-look-around`, `walking`, `greeting`, `wai
 - Janela de chat completo (hoje: mini chat + terminal).
 - Reagir aos hooks do Claude Code (ler arquivo, rodar teste etc.).
 - Iniciar junto com o KDE.
+
+## Testes
+`uv run pytest` (a lógica de agendamento, a confiança de pastas do `--bg` e a limpeza de logs).
 
 ## Componentes próprios
 Interruptores com bolinha deslizante, seletores em pílula com lista suspensa arredondada, menus escuros de cantos redondos (inclusive o

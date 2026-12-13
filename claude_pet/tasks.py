@@ -1,5 +1,5 @@
 """Tarefas delegadas ao Claude em segundo plano: varias ao mesmo tempo, cada uma num `claude` proprio."""
-import json, os, pathlib, time
+import json, os, pathlib, time, uuid
 from dataclasses import asdict, dataclass, field
 from PySide6.QtCore import QObject, QTimer, Signal
 
@@ -47,6 +47,8 @@ class Task:
     result: str = ""
     tools: int = 0
     cost: float = 0.0
+    model: str = ""
+    origin: str = ""            # "" = manual; "agendado" = veio de um agendamento
 
     @property
     def elapsed(self) -> float:
@@ -102,11 +104,11 @@ class TaskManager(QObject):
         return len(ok), sum(t.elapsed for t in ok)
 
     # ---- ciclo de vida
-    def add(self, prompt: str, cwd: str) -> Task:
+    def add(self, prompt: str, cwd: str, model: str = "", title: str = "", origin: str = "") -> Task:
         prompt = prompt.strip()
-        title = " ".join(prompt.split())[:70]
-        t = Task(id=f"{int(time.time() * 1000)}", title=title, prompt=prompt, cwd=cwd,
-                 project=os.path.basename(cwd.rstrip("/")) or cwd)
+        title = title or " ".join(prompt.split())[:70]
+        t = Task(id=uuid.uuid4().hex[:10], title=title, prompt=prompt, cwd=cwd,
+                 project=os.path.basename(cwd.rstrip("/")) or cwd, model=model, origin=origin)
         self.tasks.append(t)
         self._pump()
         return t
@@ -120,7 +122,7 @@ class TaskManager(QObject):
     def _launch(self, t: Task):
         r = ClaudeRunner(t.cwd)
         st = self.settings
-        r.model, r.chrome, r.mode = st.model, st.chrome, st.perm_mode
+        r.model, r.chrome, r.mode = (t.model or st.model), st.chrome, st.perm_mode
         self._runners[t.id] = r; self._text[t.id] = []
         r.delta.connect(lambda s, i=t.id: self._text[i].append(s))
         r.tool.connect(lambda _x, t=t: (setattr(t, "tools", t.tools + 1), self.changed.emit()))

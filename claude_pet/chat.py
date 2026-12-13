@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (QApplication, QHBoxLayout, QLabel, QPlainTextEdit
 from . import history, render, sprites
 from .runner import ClaudeRunner, RunnerAsk
 from .tasks import Task, TaskManager, templates
+from .agentsui import AgentsPanel
 from .pluginsui import PluginsPanel
 from .economy import EconomyPanel
 from .ui import MENU_QSS, Select, Switch, mark, menu
@@ -203,120 +204,6 @@ def _bucket(ts: float) -> str:
     if (day.year, day.month) == (today.year, today.month): return "Este mês"
     return f"{MESES[day.month - 1].capitalize()} de {day.year}"
 
-STATUS = {"queued": ("◌", "#9c9a92", "na fila"), "running": ("●", "#d97757", "rodando"), "waiting": ("▲", "#e5b94e", "esperando você"),
-          "done": ("✓", "#6fbf73", "pronto"), "failed": ("✕", "#e5645c", "falhou"), "canceled": ("–", "#9c9a92", "cancelada")}
-
-def _mmss(sec: float) -> str:
-    sec = int(sec); return f"{sec // 60}:{sec % 60:02d}"
-
-class TaskRow(QWidget):
-    clicked = Signal(object)
-    removed = Signal(str)
-
-    def __init__(self, t: Task):
-        super().__init__()
-        self.t = t; self.setObjectName("trow"); self.setCursor(Qt.CursorShape.PointingHandCursor)
-        icon, col, label = STATUS[t.status]
-        ic = QLabel(icon); ic.setFixedWidth(22); ic.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        ic.setStyleSheet(f"color:{col}; font-size:15px; font-weight:700;")
-        title = QLabel(t.title if len(t.title) < 52 else t.title[:51] + "…"); title.setObjectName("cardTitle")
-        if t.status in ("running", "waiting", "queued"):
-            sub = f"{t.project} · {label} · {_mmss(t.elapsed)}" + (f" · {t.tools} ações" if t.tools else "")
-        elif t.status == "done":
-            snippet = " ".join(t.result.split())[:70]
-            price = f" · US$ {t.cost:.2f}" if t.cost >= 0.005 else ""
-            sub = f"{t.project} · {_mmss(t.elapsed)}{price} · {snippet}" if snippet else f"{t.project} · {_mmss(t.elapsed)}{price}"
-        else:
-            sub = f"{t.project} · {label}"
-        sl = QLabel(sub); sl.setObjectName("cardSub"); sl.setStyleSheet(f"color:{col if t.status == 'waiting' else render.MUTED};")
-        for w in (ic, title, sl):
-            w.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        col_l = QVBoxLayout(); col_l.setSpacing(1); col_l.addWidget(title); col_l.addWidget(sl)
-        x = QPushButton("✕"); x.setObjectName("attx"); x.setCursor(Qt.CursorShape.PointingHandCursor)
-        x.setToolTip("Cancelar" if t.status in ("running", "waiting", "queued") else "Remover da lista")
-        x.clicked.connect(lambda: self.removed.emit(t.id))
-        row = QHBoxLayout(self); row.setContentsMargins(8, 6, 6, 6); row.setSpacing(8)
-        row.addWidget(ic); row.addLayout(col_l, 1); row.addWidget(x)
-
-    def mousePressEvent(self, e):
-        if e.button() == Qt.MouseButton.LeftButton:
-            self.clicked.emit(self.t)
-
-class TasksPanel(QWidget):
-    open_task = Signal(object)
-    toast = Signal(str, str, object)       # texto, rotulo da acao, funcao
-
-    def __init__(self, mgr: TaskManager, cwd_provider):
-        super().__init__()
-        self.mgr, self.cwd_provider = mgr, cwd_provider
-        self.stat = QLabel(); self.stat.setObjectName("stat")
-        self.input = QLineEdit(); self.input.setObjectName("search"); self.input.setPlaceholderText("Delegar uma tarefa ao Claude… (roda em segundo plano)")
-        self.run_b = QPushButton("Rodar"); self.run_b.setObjectName("run"); self.run_b.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.proj = Select()
-        top = QHBoxLayout(); top.setSpacing(6); top.addWidget(self.input, 1); top.addWidget(self.run_b)
-        pr = QHBoxLayout(); lb = QLabel("em"); lb.setObjectName("cardSub"); pr.addWidget(lb); pr.addWidget(self.proj, 1)
-        self.tgrid = QGridLayout(); self.tgrid.setSpacing(6)
-        self.list = QListWidget(); self.list.setVerticalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
-        self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.clear_b = QPushButton("Limpar concluídas"); self.clear_b.setObjectName("back"); self.clear_b.setCursor(Qt.CursorShape.PointingHandCursor)
-        lay = QVBoxLayout(self); lay.setContentsMargins(0, 0, 0, 0); lay.setSpacing(8)
-        lay.addLayout(top); lay.addLayout(pr); lay.addLayout(self.tgrid)
-        head = QHBoxLayout(); head.addWidget(self.stat, 1); head.addWidget(self.clear_b); lay.addLayout(head); lay.addWidget(self.list, 1)
-        self.run_b.clicked.connect(self.submit); self.input.returnPressed.connect(self.submit)
-        self.clear_b.clicked.connect(self.clear_done)
-        mgr.changed.connect(self.refresh)
-
-    def reload(self, projects):
-        cur = self.cwd_provider()
-        self.proj.clear()
-        self.proj.addItem(f"Pasta atual · {os.path.basename(cur.rstrip('/')) or cur}", cur)
-        for pr in projects:
-            if pr.cwd != cur:
-                self.proj.addItem(pr.name, pr.cwd)
-        while self.tgrid.count():
-            w = self.tgrid.takeAt(0).widget()
-            if w: w.deleteLater()
-        for i, tpl in enumerate(templates()[:8]):
-            b = QPushButton("▸ " + tpl["label"]); b.setObjectName("tmpl"); b.setCursor(Qt.CursorShape.PointingHandCursor); b.setToolTip(tpl["prompt"])
-            b.clicked.connect(lambda _=False, pr_=tpl["prompt"]: (self.input.setText(pr_), self.input.setFocus()))
-            self.tgrid.addWidget(b, i // 2, i % 2)
-        self.refresh()
-
-    def remove_task(self, tid: str):
-        t = next((x for x in self.mgr.tasks if x.id == tid), None)
-        finished = bool(t) and t.status in ("done", "failed", "canceled", "queued")
-        self.mgr.remove(tid)
-        if t and finished:
-            self.toast.emit("Tarefa removida", "Desfazer", lambda: self.mgr.restore([t]))
-        elif t:
-            self.toast.emit("Tarefa cancelada", "", None)
-
-    def clear_done(self):
-        gone = self.mgr.clear_finished()
-        if gone:
-            self.toast.emit(f"{len(gone)} tarefa{'s' if len(gone) != 1 else ''} removida{'s' if len(gone) != 1 else ''}", "Desfazer", lambda: self.mgr.restore(gone))
-
-    def submit(self):
-        text = self.input.text().strip()
-        if text:
-            self.mgr.add(text, self.proj.currentData() or self.cwd_provider()); self.input.clear()
-
-    def refresh(self):
-        sb = self.list.verticalScrollBar(); pos = sb.value()
-        self.list.clear()
-        n, secs = self.mgr.today_stats()
-        run = len(self.mgr.running)
-        cost = self.mgr.today_cost()
-        self.stat.setText(f"Hoje: {n} concluída{'s' if n != 1 else ''} · {int(secs // 60)} min delegados" + (f" · US$ {cost:.2f}" if cost >= 0.005 else "") + (f" · {run} rodando" if run else ""))
-        order = {"waiting": 0, "running": 1, "queued": 2}
-        for t in sorted(reversed(self.mgr.tasks), key=lambda t: order.get(t.status, 3)):
-            it = QListWidgetItem(); it.setSizeHint(QSize(0, 56)); it.setFlags(Qt.ItemFlag.ItemIsEnabled)
-            row = TaskRow(t); row.clicked.connect(self.open_task); row.removed.connect(self.remove_task)
-            self.list.addItem(it); self.list.setItemWidget(it, row)
-        if not self.mgr.tasks:
-            e = QListWidgetItem("Nenhuma tarefa ainda. Escreva acima ou escolha um modelo."); e.setFlags(Qt.ItemFlag.NoItemFlags); self.list.addItem(e)
-        sb.setValue(pos)
-
 class HistoryPanel(QWidget):
     open_session = Signal(object, object)   # projeto, sessao
     new_chat_in = Signal(object)            # projeto
@@ -328,7 +215,7 @@ class HistoryPanel(QWidget):
         super().__init__()
         self.projects: list = []
         self.mem_filter = None
-        self.tasks_panel = TasksPanel(mgr, cwd_provider)
+        self.tasks_panel = AgentsPanel(mgr, cwd_provider)
         self.tasks_panel.open_task.connect(self.open_task_sig)
         self.plugins_panel = PluginsPanel()
         self.economy_panel = EconomyPanel(cwd_provider)
@@ -337,7 +224,7 @@ class HistoryPanel(QWidget):
         self.search = QLineEdit(); self.search.setObjectName("search"); self.search.setPlaceholderText("Buscar…")
         self.tabs = {}
         tabs = QHBoxLayout()
-        for key, label in (("tasks", "Tarefas"), ("recent", "Recentes"), ("projects", "Projetos"), ("memory", "Memória"), ("plugins", "Plugins"), ("economy", "Economia")):
+        for key, label in (("tasks", "Agentes"), ("recent", "Recentes"), ("projects", "Projetos"), ("memory", "Memória"), ("plugins", "Plugins"), ("economy", "Economia")):
             b = QPushButton(label); b.setObjectName("tab"); b.setCheckable(True); b.setCursor(Qt.CursorShape.PointingHandCursor)
             b.clicked.connect(lambda _=False, k=key: self.set_mode(k)); self.tabs[key] = b; tabs.addWidget(b)
         tabs.addStretch()
