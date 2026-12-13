@@ -1,11 +1,11 @@
 """Chat no estilo do Claude: roda `claude -p` em streaming e renderiza markdown."""
 import json, shutil
-from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QTimer, Qt, Signal
-from PySide6.QtGui import QFont, QKeyEvent
+from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QTimer, QUrl, Qt, Signal
+from PySide6.QtGui import QDesktopServices, QFont, QKeyEvent
 from PySide6.QtWidgets import (QApplication, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton,
-                               QTextBrowser, QVBoxLayout, QWidget)
+                               QLineEdit, QListWidget, QListWidgetItem, QStackedWidget, QTextBrowser, QVBoxLayout, QWidget)
 
-from . import render
+from . import history, render
 from .hook import describe
 
 class ClaudeRunner(QObject):
@@ -99,12 +99,85 @@ QScrollBar::handle:vertical {{ background:#4a4945; border-radius:3px; min-height
 QScrollBar::handle:vertical:hover {{ background:#5c5b56; }}
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height:0; }}
 QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background:transparent; }}
+QLineEdit#search {{ background:{render.PANEL}; border:1px solid {render.BORDER}; border-radius:12px; padding:7px 12px; color:{render.TEXT}; font-family:Inter; font-size:12px; }}
+QPushButton#tab {{ background:transparent; color:{render.MUTED}; border:none; border-radius:10px; padding:5px 12px; font-family:Inter; font-size:12px; }}
+QPushButton#tab:checked {{ background:{render.PANEL}; color:{render.TEXT}; }}
+QListWidget {{ background:{render.BG}; border:none; outline:none; font-family:Inter; font-size:12px; }}
+QListWidget::item {{ padding:8px 10px; border-radius:10px; color:{render.SOFT}; }}
+QListWidget::item:hover {{ background:#2e2d2b; }}
+QListWidget::item:selected {{ background:{render.PANEL}; color:{render.TEXT}; }}
 QFrame#composer {{ background:{render.PANEL}; border:1px solid {render.BORDER}; border-radius:16px; }}
 QPlainTextEdit {{ background:transparent; border:none; color:{render.TEXT}; font-family:Inter; font-size:13px; }}
 QPushButton#send {{ background:{render.ACCENT}; color:#fff; border:none; border-radius:15px; font-size:15px; font-weight:700; }}
 QPushButton#send:disabled {{ background:#4a4945; color:#8a8880; }}
 QPushButton#send:hover:!disabled {{ background:#e8896a; }}
 """
+
+class HistoryPanel(QWidget):
+    open_session = Signal(object, object)   # projeto, sessao
+    new_chat_in = Signal(object)            # projeto
+    open_memory = Signal(str, str)          # titulo, caminho
+
+    def __init__(self):
+        super().__init__()
+        self.projects: list = []
+        self.search = QLineEdit(); self.search.setObjectName("search"); self.search.setPlaceholderText("Buscar chats e projetos…")
+        self.chats_b = QPushButton("Chats"); self.mem_b = QPushButton("Memória")
+        for b in (self.chats_b, self.mem_b):
+            b.setObjectName("tab"); b.setCheckable(True); b.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.chats_b.setChecked(True)
+        tabs = QHBoxLayout(); tabs.addWidget(self.chats_b); tabs.addWidget(self.mem_b); tabs.addStretch()
+        self.list = QListWidget(); self.list.setVerticalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
+        self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff); self.list.setTextElideMode(Qt.TextElideMode.ElideRight)
+        lay = QVBoxLayout(self); lay.setContentsMargins(14, 6, 14, 10); lay.setSpacing(8)
+        lay.addWidget(self.search); lay.addLayout(tabs); lay.addWidget(self.list, 1)
+        self.chats_b.clicked.connect(lambda: self._tab(True)); self.mem_b.clicked.connect(lambda: self._tab(False))
+        self.search.textChanged.connect(self.populate); self.list.itemClicked.connect(self._clicked)
+
+    def _tab(self, chats: bool):
+        self.chats_b.setChecked(chats); self.mem_b.setChecked(not chats); self.populate()
+
+    def reload(self):
+        self.projects = history.projects(); self.populate()
+
+    def populate(self):
+        q = self.search.text().strip().lower(); chats = self.chats_b.isChecked()
+        self.list.clear()
+        for pr in self.projects:
+            rows = []
+            if chats:
+                rows = [s for s in pr.sessions if not q or q in s.title.lower() or q in pr.name.lower()]
+                if not rows and q and q not in pr.name.lower():
+                    continue
+            else:
+                rows = [m for m in pr.memory if not q or q in m[0].lower() or q in pr.name.lower()]
+                if not rows:
+                    continue
+            h = QListWidgetItem(f"{pr.name.upper()}   ·   {pr.cwd.replace(str(history.pathlib.Path.home()), '~')}")
+            f = h.font(); f.setPointSizeF(8.5); f.setBold(True); h.setFont(f)
+            h.setForeground(Qt.GlobalColor.gray); h.setFlags(Qt.ItemFlag.ItemIsEnabled); self.list.addItem(h)
+            if chats:
+                n = QListWidgetItem("＋  Novo chat neste projeto"); n.setData(Qt.ItemDataRole.UserRole, ("new", pr))
+                n.setForeground(Qt.GlobalColor.white); self.list.addItem(n)
+                for sess in rows[:12]:
+                    it = QListWidgetItem(f"{sess.title[:70]}\n{history.ago(sess.mtime)}"); it.setData(Qt.ItemDataRole.UserRole, ("session", pr, sess))
+                    self.list.addItem(it)
+            else:
+                for title, path in rows:
+                    it = QListWidgetItem(title); it.setData(Qt.ItemDataRole.UserRole, ("memory", title, path)); self.list.addItem(it)
+        if self.list.count() == 0:
+            e = QListWidgetItem("Nada encontrado."); e.setFlags(Qt.ItemFlag.NoItemFlags); self.list.addItem(e)
+
+    def _clicked(self, it):
+        d = it.data(Qt.ItemDataRole.UserRole)
+        if not d:
+            return
+        if d[0] == "session":
+            self.open_session.emit(d[1], d[2])
+        elif d[0] == "new":
+            self.new_chat_in.emit(d[1])
+        elif d[0] == "memory":
+            self.open_memory.emit(d[1], d[2])
 
 class ChatWindow(QWidget):
     expand_terminal = Signal()
@@ -128,15 +201,17 @@ class ChatWindow(QWidget):
             b = QPushButton(txt); b.setProperty("class", "flat"); b.setToolTip(tip); b.setCursor(Qt.CursorShape.PointingHandCursor)
             b.setStyleSheet("")  # usa a regra de classe
             return b
+        self.hist_b = flat("☰", "Chats, projetos e memórias")
         new_b, term_b = flat("＋", "Novo chat"), flat(">_", "Abrir no terminal")
         self.min_b, self.max_b, close_b = flat("—", "Minimizar"), flat("▢", "Maximizar"), flat("✕", "Fechar")
         head = QHBoxLayout(); head.setContentsMargins(16, 12, 10, 4)
-        head.addLayout(tcol); head.addStretch()
+        head.addWidget(self.hist_b); head.addLayout(tcol); head.addStretch()
         for b in (new_b, term_b, self.min_b, self.max_b, close_b):
             head.addWidget(b)
 
         # conversa
-        self.view = QTextBrowser(); self.view.setOpenExternalLinks(True)
+        self.view = QTextBrowser(); self.view.setOpenLinks(False); self.view.anchorClicked.connect(self._anchor)
+        self.doc: str | None = None
         self.view.document().setDocumentMargin(16)
         self.view.verticalScrollBar().valueChanged.connect(self._on_scroll)
 
@@ -149,13 +224,18 @@ class ChatWindow(QWidget):
         self.send_b.setCursor(Qt.CursorShape.PointingHandCursor); self.send_b.setEnabled(False)
         row = QHBoxLayout(box); row.setContentsMargins(14, 6, 8, 6); row.addWidget(self.input, 1); row.addWidget(self.send_b, 0, Qt.AlignmentFlag.AlignBottom)
         lay = QVBoxLayout(self); lay.setContentsMargins(0, 0, 0, 0); lay.setSpacing(0)
-        lay.addLayout(head); lay.addWidget(self.view, 1)
+        self.history = HistoryPanel()
+        self.stack = QStackedWidget(); self.stack.addWidget(self.view); self.stack.addWidget(self.history)
+        lay.addLayout(head); lay.addWidget(self.stack, 1)
         self.composer_wrap = QWidget(); wrap = QHBoxLayout(self.composer_wrap); wrap.setContentsMargins(14, 8, 14, 14); wrap.addWidget(box)
         lay.addWidget(self.composer_wrap)
         self._collapsed = False; self._big = False
         self._size_n = (440, 600); self._size_big = (720, 840); self._size_min = (440, 56)
 
         new_b.clicked.connect(self.new_chat); term_b.clicked.connect(self.expand_terminal); close_b.clicked.connect(self.hide)
+        self.hist_b.clicked.connect(self.toggle_history)
+        self.history.open_session.connect(self.open_session); self.history.new_chat_in.connect(self.new_chat_in)
+        self.history.open_memory.connect(self.open_memory)
         self.min_b.clicked.connect(self.toggle_minimize); self.max_b.clicked.connect(self.toggle_maximize)
         self.input.submit.connect(self._send); self.send_b.clicked.connect(self._send_or_stop)
         self.input.textChanged.connect(self._on_text)
@@ -164,7 +244,48 @@ class ChatWindow(QWidget):
 
         self._render_timer = QTimer(self, singleShot=True, interval=50); self._render_timer.timeout.connect(self._render)
         self._first = True
+        self._label()
         self._render()
+
+    # ---- chats, projetos e memorias do Claude Code
+    def toggle_history(self):
+        if self._collapsed:
+            self.toggle_minimize()
+        if self.stack.currentIndex() == 1:
+            self.stack.setCurrentIndex(0); return
+        self.history.reload(); self.stack.setCurrentIndex(1); self.history.search.setFocus()
+
+    def _enter_chat(self):
+        self.doc = None; self.stack.setCurrentIndex(0); self._stick = True
+
+    def _label(self):
+        proj = history.os.path.basename(self.runner.cwd.rstrip("/")) or self.runner.cwd
+        sid = f" · {self.runner.session_id[:8]}" if self.runner.session_id else ""
+        self.sub.setText(proj + sid)
+
+    def open_session(self, project, session):
+        self.runner.cancel()
+        self.runner.cwd = project.cwd; self.runner.session_id = session.id
+        self.messages = history.load_messages(session.path)
+        self.status = ""; self._enter_chat(); self._label(); self._render(); self.input.setFocus()
+
+    def new_chat_in(self, project):
+        self.runner.cancel()
+        self.runner.cwd = project.cwd; self.runner.session_id = None
+        self.messages.clear(); self.status = ""; self._enter_chat(); self._label(); self._render(); self.input.setFocus()
+
+    def open_memory(self, title: str, path: str):
+        body = history.read_memory(path)
+        self.doc = (f'<p style="font-family:Inter;font-size:12px"><a style="color:{render.ACCENT}" href="pet:back">← voltar ao chat</a>'
+                    f'<span style="color:{render.MUTED}">&nbsp;&nbsp;Memória · {title}</span></p>'
+                    f'<div style="font-family:{render.SERIF};font-size:14px;color:{render.SOFT}">{render.md_to_html(body)}</div>')
+        self.stack.setCurrentIndex(0); self._stick = False; self._render(); self.view.verticalScrollBar().setValue(0)
+
+    def _anchor(self, url: QUrl):
+        if url.scheme() == "pet":
+            self._enter_chat(); self._render()
+        else:
+            QDesktopServices.openUrl(url)
 
     # ---- janela: minimizar / maximizar (a base fica no lugar, perto do bichinho)
     def _resize_anchored(self, w: int, h: int):
@@ -206,6 +327,8 @@ class ChatWindow(QWidget):
         if not text or self.runner.busy:
             return
         self.input.clear()
+        if self.doc is not None or self.stack.currentIndex() != 0:
+            self._enter_chat()
         self.messages.append({"role": "user", "text": text})
         self.messages.append({"role": "assistant", "parts": []})
         self._first = True; self._stick = True
@@ -213,7 +336,7 @@ class ChatWindow(QWidget):
         self._render()
 
     def new_chat(self):
-        self.runner.reset(); self.messages.clear(); self.status = ""; self.sub.setText(""); self._render()
+        self.runner.reset(); self.messages.clear(); self.status = ""; self._enter_chat(); self._label(); self._render()
 
     # ---- eventos do claude
     def _cur(self):
@@ -245,8 +368,7 @@ class ChatWindow(QWidget):
     def _on_finished(self, ok: bool):
         self.status = "" if ok else "Interrompido"
         self.send_b.setText("↑"); self._on_text()
-        if self.runner.session_id:
-            self.sub.setText("sessão " + self.runner.session_id[:8])
+        self._label()
         self._render()
         self.typing_changed.emit("idle" if ok else "error")
 
@@ -261,6 +383,8 @@ class ChatWindow(QWidget):
 
     def _render(self):
         sb = self.view.verticalScrollBar(); pos = sb.value()
+        if self.doc is not None:
+            self.view.setHtml(f'<body style="background-color:{render.BG}">{self.doc}</body>'); return
         self.view.setHtml(render.conversation_html(self.messages, self.status) if self.messages else render.welcome_html())
         sb.setValue(sb.maximum() if self._stick else pos)
 

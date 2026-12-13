@@ -9,6 +9,14 @@ uv run claude-pet
 ```
 No Wayland (KDE) roda via XWayland (`QT_QPA_PLATFORM=xcb`) para poder se posicionar livremente.
 
+## Chats, projetos e memórias do Claude Code
+O botão `☰` do chat abre o que você já tem no Claude Code (lê `~/.claude/projects/`, somente leitura):
+- **Chats:** projetos por data de uso, com os chats antigos e um busca. Clicar carrega a conversa e continua na mesma
+  sessão (`claude -p --resume`), na pasta do projeto. `＋ Novo chat neste projeto` abre uma sessão nova lá.
+- **Memória:** os arquivos de memória de cada projeto (`memory/*.md`), renderizados no chat.
+- Rodar o Claude na pasta do projeto carrega o `CLAUDE.md`, a memória e os hooks dele, inclusive o cérebro do Obsidian.
+- O cabeçalho mostra `projeto · sessão`; `>_` abre o `claude --resume` do mesmo chat no terminal.
+
 ## Conectado ao Claude Code
 O pet reage ao que qualquer Claude Code seu está fazendo, em qualquer terminal:
 ```bash

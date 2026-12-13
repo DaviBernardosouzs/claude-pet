@@ -261,4 +261,4 @@ class Pet(QWidget):
             cmd += ["--resume", self.runner.session_id]
         term = shutil.which("konsole")
         if term:
-            subprocess.Popen([term, "--workdir", self.cwd, "-e", *cmd], start_new_session=True)
+            subprocess.Popen([term, "--workdir", self.runner.cwd, "-e", *cmd], start_new_session=True)
