@@ -1,7 +1,7 @@
 """Pecas pequenas do chat: barra de contexto e caixa de texto."""
-from PySide6.QtCore import QTimer, Qt, Signal
+from PySide6.QtCore import QPoint, QTimer, Qt, Signal
 from PySide6.QtGui import QColor, QKeyEvent, QPainter
-from PySide6.QtWidgets import QPlainTextEdit, QWidget
+from PySide6.QtWidgets import QInputDialog, QListWidget, QListWidgetItem, QPlainTextEdit, QWidget
 from . import render
 
 
@@ -39,6 +39,50 @@ class Composer(QPlainTextEdit):
     cycle_mode = Signal()
     attach_mime = Signal(object)          # colou uma imagem ou arquivos (Ctrl+V): vira anexo, nao texto
 
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self.pop = QListWidget(self); self.pop.setWindowFlags(Qt.WindowType.ToolTip); self.pop.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.pop.setStyleSheet(f"QListWidget{{background:{render.PANEL};color:{render.TEXT};border:1px solid {render.BORDER};border-radius:10px;padding:4px;font-family:Inter;font-size:12px;outline:none;}}"
+                               f"QListWidget::item{{padding:5px 8px;border-radius:6px;}}QListWidget::item:selected{{background:{render.ACCENT};color:#fff;}}")
+        self.pop.hide(); self.pop.itemClicked.connect(lambda it: self._pick(it)); self._all: list = []
+        self.textChanged.connect(self._slash)
+        self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu); self.customContextMenuRequested.connect(self._ctx)
+
+    # ---- menu de '/': prompts salvos e skills
+    def _slash(self):
+        t = self.toPlainText()
+        if not t.startswith("/") or "\n" in t or " " in t.strip():
+            self.pop.hide(); return
+        from . import slash
+        self._all = slash.match(t, slash.entries())
+        if not self._all:
+            self.pop.hide(); return
+        self.pop.clear()
+        for kind, name, text, desc in self._all[:8]:
+            it = QListWidgetItem(("📝 " if kind == "prompt" else "⚡ ") + name + (f"   —  {desc}" if desc else "")); self.pop.addItem(it)
+        self.pop.setCurrentRow(0)
+        w = min(self.width(), 560); h = min(8, self.pop.count()) * 30 + 14
+        self.pop.resize(w, h); self.pop.move(self.mapToGlobal(self.rect().topLeft()) - QPoint(0, h + 6)); self.pop.show()
+
+    def _pick(self, item=None):
+        row = self.pop.row(item) if item is not None else self.pop.currentRow()
+        if 0 <= row < len(self._all):
+            text = self._all[row][2]
+            self.pop.hide(); self.blockSignals(True); self.setPlainText(text); self.blockSignals(False)
+            c = self.textCursor(); c.movePosition(c.MoveOperation.End); self.setTextCursor(c); self.setFocus()
+
+    def _ctx(self, pos):
+        m = self.createStandardContextMenu()
+        if self.toPlainText().strip():
+            m.addSeparator(); a = m.addAction("Salvar como prompt…")
+            def save():
+                name, ok = QInputDialog.getText(self, "Salvar como prompt", "Nome (aparece ao digitar / na caixa):")
+                if ok:
+                    from . import slash
+                    slash.save_prompt(name, self.toPlainText())
+            a.triggered.connect(save)
+        m.exec(self.mapToGlobal(pos))
+
     def canInsertFromMimeData(self, source):
         return super().canInsertFromMimeData(source) or source.hasImage()
 
@@ -51,9 +95,17 @@ class Composer(QPlainTextEdit):
         super().focusInEvent(e); self.focus_changed.emit(True)
 
     def focusOutEvent(self, e):
-        super().focusOutEvent(e); self.focus_changed.emit(False)
+        super().focusOutEvent(e); self.focus_changed.emit(False); self.pop.hide()
 
     def keyPressEvent(self, e: QKeyEvent):
+        if self.pop.isVisible():
+            k = e.key()
+            if k in (Qt.Key.Key_Down, Qt.Key.Key_Up):
+                self.pop.setCurrentRow((self.pop.currentRow() + (1 if k == Qt.Key.Key_Down else -1)) % self.pop.count()); return
+            if k in (Qt.Key.Key_Tab, Qt.Key.Key_Return, Qt.Key.Key_Enter):
+                self._pick(); return
+            if k == Qt.Key.Key_Escape:
+                self.pop.hide(); return
         if e.key() == Qt.Key.Key_Backtab:
             self.cycle_mode.emit(); return
         if e.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and (e.modifiers() & Qt.KeyboardModifier.ControlModifier):

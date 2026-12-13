@@ -35,3 +35,20 @@ def test_paste_image_becomes_attachment_with_thumbnail(tmp_path, monkeypatch):
     assert chat.att and chat.att["kind"] == "imagem" and "80×40" in chat.att["sub"] and not chat.att_thumb.pixmap().isNull()
     chat.input.insertFromMimeData(QMimeData()); t = QMimeData(); t.setText("ola"); chat.input.insertFromMimeData(t)
     assert chat.input.toPlainText() == "ola"                                                      # texto colado continua indo para a caixa
+
+def test_slash_menu_picks_saved_prompt_and_skill(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg"))
+    QApplication.instance() or QApplication([])
+    import importlib, claude_pet.tasks as tk, claude_pet.slash as slash
+    importlib.reload(tk); importlib.reload(slash)
+    (tmp_path / "skills" / "revisar-pr").mkdir(parents=True); (tmp_path / "skills" / "revisar-pr" / "SKILL.md").write_text("---\nname: revisar-pr\ndescription: Revisa um pull request\n---\n", encoding="utf-8")
+    monkeypatch.setattr(slash, "SKILLS", tmp_path / "skills")
+    assert slash.save_prompt("Resumo rápido", "Resuma o diff em 3 linhas") and not slash.save_prompt(" ", "x")
+    names = [e[1] for e in slash.entries()]; assert "Resumo rápido" in names and "revisar-pr" in names
+    assert [e[1] for e in slash.match("/revisar-", slash.entries())] == ["revisar-pr"] and slash.match("/zzzz", slash.entries()) == []
+    from claude_pet.chatwidgets import Composer
+    c = Composer(); c.show(); c.setPlainText("/resu")
+    assert c.pop.isVisible() and c.pop.count() >= 1
+    c._pick(); assert c.toPlainText().startswith("Resuma") and not c.pop.isVisible()
+    c.setPlainText("/revisar-"); c._pick(); assert c.toPlainText() == "/revisar-pr "
+    c.setPlainText("oi /nao e comando"); assert not c.pop.isVisible()
