@@ -205,8 +205,9 @@ class Pet(QWidget):
         if msg.get("x") is not None:
             self.cursor.glide_to(float(msg["x"]), float(msg["y"]))
         danger = bool(msg.get("danger"))
+        self.set_mode("claude", "computing", 6000)                 # o bichinho mexe no notebook enquanto o Claude age
         if time.time() < self.computer_grant_until and not danger:      # janela liberada pelo usuario
-            handle.answer("allow"); self.cursor.click_pulse(); self.set_mode("claude", "inspecting", 2500); self.bubble.say("🖱 Claude está mexendo no PC", 2500); return
+            handle.answer("allow"); self.cursor.click_pulse(); self.set_mode("claude", "computing", 3500); self.bubble.say("🖱 Claude está mexendo no PC", 2500); return
         class GrantAsk:
             chat = False
             def __init__(inner, h): inner.h, inner.id = h, h.id

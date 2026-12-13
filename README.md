@@ -85,6 +85,16 @@ Mede de onde vem o gasto e deixa cortar com um clique, sem instalar nada de terc
 
 Toda conversa criada no pet entra no histórico normal do Claude (`claude --resume`, abas Recentes). O Claude Code esconde sessões abertas por programas (`-p`), então o pet troca a marca `sdk-cli` por `cli` no arquivo da sessão, sem mudar o tamanho dele. Chamadas auxiliares (melhorar prompt, mensagem de commit) não são gravadas.
 
+## Produtividade
+
+- **Cópia isolada (git worktree):** agente que cai no mesmo repositório de outro roda numa cópia própria (ou marque «Cópia isolada» no formulário). Seu projeto não é tocado até você **Mesclar no projeto** (com confirmação; conflito desfaz tudo) ou **Descartar**. A cópia parte do último commit.
+- **Para revisar:** aba Agentes mostra tudo que terminou com mudanças e ninguém aprovou: Ver mudanças, Commitar ou Mesclar, Dispensar, e «Aprovar os N» (um a um, sempre com o seu Sim).
+- **Limites e modelo automático:** por agente, tempo (min) e custo (US$): ao passar, ele é parado. «Automático» manda pedidos curtos e simples para o Haiku.
+- **Painel:** aba com agentes prontos, tempo, custo, arquivos mudados e conversas dos últimos 7 dias, tudo do que o pet já guarda.
+- **Menu de `/`:** digite `/` na caixa para escolher entre seus prompts salvos e as skills do Claude Code (botão direito na caixa > *Salvar como prompt…*).
+- **Captura de região:** botão 📷 no chat ou menu do bichinho: arraste um retângulo na tela e ele vira anexo.
+- **Iniciar com o sistema:** o pet passa a iniciar com o computador (KDE/Linux, Windows e macOS) na primeira execução; desligue em *Conta e configuração*.
+
 ## Controle do PC (mouse, teclado e tela)
 
 Como o «computer use» do Claude no desktop: o botão **🖱 PC** no chat deixa o Claude ver a tela e mexer no mouse e no teclado.

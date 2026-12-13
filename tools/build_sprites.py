@@ -253,6 +253,40 @@ def sleeping(dy=2, zs=1, zoff=0):
                     put(g, rr + r, cc + c, "V")
     return g
 
+# ---------- Claude mexendo no computador (arte do Davi): notebook preto, olhos brancos, faiscas
+def computing(ph=0):
+    global ACC
+    old, ACC = ACC, "none"
+    g = standing(dy=2 + (ph % 2 == 1) * 0, eyes="none")
+    ACC = old
+    r0, c0 = BY + 2, BX
+    for (r, c) in list(g):                                   # tira bracos e a sombra do chao: o deck escuro faz esse papel
+        if g[(r, c)] in ("X", "x"): del g[(r, c)]
+    for rr in range(r0 + 7, r0 + 11):
+        for cc in list(range(c0 - 3, c0)) + list(range(c0 + BW, c0 + BW + 3)): g.pop((rr, cc), None)
+    rect(g, r0 + 6, c0 - 1, 3, 1, "O")                       # tocoto esquerdo (a mao fica atras do notebook)
+    ar = r0 + 5 + (ph % 2)                                   # braco direito mexendo no mouse
+    rect(g, ar, c0 + BW, 3, 3, "O"); rect(g, ar + 2, c0 + BW, 1, 3, "s"); rect(g, ar, c0 + BW + 2, 3, 1, "s")
+    for c in (3, 13):                                        # olhos brancos, altos
+        rect(g, r0 + 3, c0 + c, 3, 1, "W")
+    # deck escuro no chao, como na arte
+    rect(g, H - 3, 0, 1, W, "G"); rect(g, H - 2, 2, 1, W - 4, "G"); rect(g, H - 1, 4, 1, W - 8, "g")
+    # notebook: tela inclinada e base
+    top = H - 11
+    for i, r in enumerate(range(top, top + 7)):
+        rect(g, r, 1, 1, 11 + i // 2, "G")
+        put(g, r, 1, "g"); put(g, r, 11 + i // 2, "g")
+    rect(g, top, 1, 1, 10, "g")
+    rect(g, H - 4, 0, 1, 16, "G"); rect(g, H - 4, 0, 1, 16, "g"); rect(g, H - 4, 1, 1, 14, "G")
+    on = (top + 3, top + 4)
+    pat = [(on[0], 5), (on[0], 7), (on[1], 6), (on[1], 8)] if ph % 2 == 0 else [(on[1], 5), (on[1], 7), (on[0], 6), (on[0], 8)]
+    for r, c in pat: put(g, r, c, "w")
+    # faiscas subindo no canto
+    sp = [(r0 - 9, c0 + 2), (r0 - 8, c0 + 3), (r0 - 8, c0 + 4), (r0 - 7, c0 + 4), (r0 - 5, c0), (r0 - 4, c0 + 1), (r0 - 4, c0 + 2)]
+    for i, (r, c) in enumerate(sp):
+        if (i + ph) % 3 != 0: put(g, r - (ph % 2), c, "w")
+    return g
+
 # ---------- exporta
 HEART = ["01010", "11111", "01110", "00100"]
 
@@ -400,6 +434,7 @@ def build(out):
     save("typing", [(160, typing(0)), (160, typing(1)), (160, typing(0)), (160, typing(1)), (160, typing(0)), (130, typing(1, True))])
     save("reading", [(1600, lying(0, "closed")), (1600, lying(1, "closed"))])
     save("asleep", [(1300, sleeping(2, 1)), (1300, sleeping(1, 2)), (1300, sleeping(2, 3)), (1300, sleeping(1, 3, 1)), (1300, sleeping(2, 2)), (1300, sleeping(1, 1))])
+    save("computing", [(200, computing(0)), (200, computing(1)), (200, computing(2)), (200, computing(3))])
     save("inspecting", [(260, inspecting(0)), (260, inspecting(1)), (260, inspecting(2)), (260, inspecting(3))])
     save("parachute", [(220, parachute(0)), (220, parachute(0)), (220, parachute(1)), (220, parachute(1))])
 
