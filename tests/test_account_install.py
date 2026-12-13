@@ -49,8 +49,8 @@ def test_install_is_idempotent(tmp_path, monkeypatch):
     assert all(sum("claude_pet/hook.py" in h["command"] for e in v for h in e["hooks"]) == 1 for v in d["hooks"].values())
 
 def test_hook_command_uses_pets_own_python():
-    import sys
-    assert install._cmd().startswith(sys.executable)
+    import pathlib, sys
+    assert install._cmd().lstrip('"').startswith(pathlib.Path(sys.executable).as_posix())            # barras normais, valem no bash e no Windows
 
 def test_auto_sync_connects_only_when_logged_in(tmp_path, monkeypatch):
     _isolate(monkeypatch, tmp_path)
