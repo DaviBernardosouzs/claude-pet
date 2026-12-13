@@ -4,13 +4,25 @@ Mascote do Claude Code que anda pela base da tela, te segue, mostra o que o seu 
 Projeto **não oficial**, sem vínculo com a Anthropic.
 
 ## Instalar (para qualquer pessoa)
-Precisa de: Linux com sessão gráfica (X11, ou Wayland com XWayland), Python 3.11+ e o **Claude Code** instalado.
 O pet é só uma extensão leve do seu Claude Code: usa **a conta de quem estiver logada nele**, não guarda senha, token nem chave, e nada sai da máquina por conta dele.
 
-```bash
-git clone <repositorio> claude-pet && cd claude-pet && ./install.sh     # instala, conecta ao seu Claude Code e abre o pet
-# ou, sem clonar:  uv tool install git+<repositorio>   (ou pipx install ...)  e depois  claude-pet
-```
+Há um instalador para cada sistema, na pasta `installers/`. Cada um instala numa pasta própria (não mexe no Python do sistema), oferece instalar o
+Claude Code se faltar (instalador oficial, sempre perguntando), conecta o pet ao seu Claude Code (hooks, com backup do `~/.claude/settings.json`),
+liga **iniciar com o computador**, cria a entrada no menu e abre o pet.
+
+| Sistema | Como instalar | Precisa de |
+|---|---|---|
+| **Linux** | `git clone <repositorio> claude-pet && cd claude-pet && ./installers/install-linux.sh` | sessão gráfica (X11, ou Wayland com XWayland) |
+| **macOS** | `./installers/install-macos.command` (ou dois cliques no arquivo; se o macOS bloquear: `xattr -d com.apple.quarantine installers/install-macos.command`) | macOS 12+ |
+| **Windows** | dois cliques em `installers\install-windows.cmd` (ou `.\installers\install-windows.ps1` no PowerShell) | Windows 10+ (o instalador pode instalar o Python 3.12 pelo winget) |
+
+Se faltar o Python 3.11+, o instalador pergunta antes de baixar qualquer coisa (Linux/macOS: o gerenciador `uv`; Windows: o winget).
+Opções: `--yes` (`-Yes` no Windows) não pergunta nada, `--no-claude` não oferece instalar o Claude Code, `--no-launch` não abre o pet no fim.
+
+Os três instaladores são testados a cada commit em máquinas reais de Linux, macOS e Windows (GitHub Actions: instala, confere hooks, início
+automático e menu, e desinstala). O que o CI **não** consegue ver é a interface gráfica nem o login da sua conta: no Mac e no Windows o visual
+ainda precisa de um olhar humano. Recursos só do Linux: controle do PC pelo pet e o ajuste de blur do KDE.
+
 **Já sincroniza com o seu Claude:** na primeira vez, se o Claude Code está instalado e logado, o pet conecta os hooks sozinho (com backup do
 `~/.claude/settings.json`) e mostra o assistente só para você conferir. Se ainda não há conta, o assistente abre o `claude auth login`
 (assinatura Claude, API do Console ou SSO). Depois: botão direito no bichinho > *Conta e configuração…*.
@@ -23,7 +35,7 @@ git clone <repositorio> claude-pet && cd claude-pet && ./install.sh     # instal
 | `claude-pet doctor` | diagnostica o que falta: Claude Code, conta, hooks, terminal |
 | `claude-pet --version` | versão |
 
-Sem Claude Code? Instale com `curl -fsSL https://claude.ai/install.sh | bash` ou `npm install -g @anthropic-ai/claude-code`
+Sem Claude Code? O instalador oferece. À mão: `curl -fsSL https://claude.ai/install.sh | bash` (Linux/macOS), `irm https://claude.ai/install.ps1 | iex` (Windows) ou `npm install -g @anthropic-ai/claude-code`
 (o assistente mostra e copia o comando; o pet nunca roda isso sozinho).
 
 ## Quanto custa usar (tokens)
