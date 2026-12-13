@@ -27,14 +27,14 @@ def clean_log(raw: str) -> str:
 
 def trusted_dirs() -> set:
     try:
-        d = json.loads((pathlib.Path.home() / ".claude.json").read_text())
+        d = json.loads((pathlib.Path.home() / ".claude.json").read_text(encoding="utf-8"))
         return {p for p, v in d.get("projects", {}).items() if v.get("hasTrustDialogAccepted")}
     except (OSError, ValueError):
         return set()
 
 def git_root(cwd: str) -> str:
     try:
-        r = subprocess.run(["git", "-C", cwd, "rev-parse", "--show-toplevel"], capture_output=True, text=True, timeout=3)
+        r = subprocess.run(["git", "-C", cwd, "rev-parse", "--show-toplevel"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=3)
         return r.stdout.strip() if r.returncode == 0 else ""
     except (OSError, subprocess.SubprocessError):
         return ""

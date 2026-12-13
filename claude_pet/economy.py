@@ -21,7 +21,7 @@ def fmt(n: float) -> str:
 
 def md_cost(path: pathlib.Path) -> int:
     try:
-        return tokens_of(len(path.read_text(errors="replace")))
+        return tokens_of(len(path.read_text(encoding="utf-8", errors="replace")))
     except OSError:
         return 0
 
@@ -34,7 +34,7 @@ def loose_skills_cost() -> tuple:
             if not f.exists():
                 continue
             n += 1
-            head = f.read_text(errors="replace")[:1800]
+            head = f.read_text(encoding="utf-8", errors="replace")[:1800]
             m = re.search(r"^description:\s*(.+)$", head, re.M)
             chars += len(d.name) + (len(m.group(1)) if m else 0) + 20
     return n, tokens_of(chars)
@@ -139,7 +139,7 @@ class EconomyPanel(QScrollArea):
     def reload(self):
         self.render_all()
         try:
-            self.costs = json.loads(CACHE.read_text())
+            self.costs = json.loads(CACHE.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             self.costs = {}
         threading.Thread(target=lambda: self._usage_ready.emit(scan_usage()), daemon=True).start()
@@ -165,7 +165,7 @@ class EconomyPanel(QScrollArea):
         self._pending -= 1
         if self._pending <= 0:
             try:
-                CACHE.parent.mkdir(parents=True, exist_ok=True); CACHE.write_text(json.dumps(self.costs))
+                CACHE.parent.mkdir(parents=True, exist_ok=True); CACHE.write_text(json.dumps(self.costs), encoding="utf-8")
             except OSError:
                 pass
         if self._pending <= 0 or self._pending % 4 == 0:

@@ -129,7 +129,7 @@ def ask_pet(msg: dict) -> str:
 def ask_enabled() -> bool:
     try:
         cfg = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "claude-pet", "settings.json")
-        return bool(json.load(open(cfg)).get("ask_box", True))
+        return bool(json.load(open(cfg, encoding="utf-8")).get("ask_box", True))
     except Exception:
         return True
 

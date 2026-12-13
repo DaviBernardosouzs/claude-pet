@@ -28,11 +28,11 @@ class Settings:
     @classmethod
     def load(cls) -> "Settings":
         try:
-            d = json.loads(PATH.read_text())
+            d = json.loads(PATH.read_text(encoding="utf-8"))
             return cls(**{k: v for k, v in d.items() if k in cls.__dataclass_fields__})
         except (OSError, ValueError, TypeError):
             return cls()
 
     def save(self):
         PATH.parent.mkdir(parents=True, exist_ok=True)
-        PATH.write_text(json.dumps(asdict(self), indent=2, ensure_ascii=False) + "\n")
+        PATH.write_text(json.dumps(asdict(self), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

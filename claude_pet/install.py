@@ -17,11 +17,11 @@ def _cmd() -> str:
     return f'"{py}" "{hook}"' if " " in py + hook else f"{py} {hook}"
 
 def _load():
-    return json.loads(SETTINGS.read_text()) if SETTINGS.exists() else {}
+    return json.loads(SETTINGS.read_text(encoding="utf-8")) if SETTINGS.exists() else {}
 
 def _save(d):
     SETTINGS.parent.mkdir(parents=True, exist_ok=True)           # quem ainda nao abriu o Claude Code nao tem ~/.claude
-    SETTINGS.write_text(json.dumps(d, indent=2, ensure_ascii=False) + "\n")
+    SETTINGS.write_text(json.dumps(d, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 def _ours(entry) -> bool:
     return any(MARK in h.get("command", "") for h in entry.get("hooks", []))

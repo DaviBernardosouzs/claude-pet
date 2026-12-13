@@ -108,7 +108,7 @@ class Scheduler(QObject):
 
     def _load(self):
         try:
-            for d in json.loads(FILE.read_text()):
+            for d in json.loads(FILE.read_text(encoding="utf-8")):
                 self.items.append(Schedule(**d))
         except (OSError, ValueError, TypeError):
             pass
@@ -116,7 +116,7 @@ class Scheduler(QObject):
     def save(self):
         try:
             CONF.mkdir(parents=True, exist_ok=True)
-            FILE.write_text(json.dumps([asdict(s) for s in self.items], ensure_ascii=False, indent=1))
+            FILE.write_text(json.dumps([asdict(s) for s in self.items], ensure_ascii=False, indent=1), encoding="utf-8")
         except OSError:
             pass
 

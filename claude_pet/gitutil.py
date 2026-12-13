@@ -10,7 +10,7 @@ SENSITIVE_DIRS = ("secrets/", ".ssh/", ".aws/", ".gnupg/")
 def git(cwd, *args, env=None, timeout=20):
     e = dict(os.environ); e.update(env or {}); e["GIT_TERMINAL_PROMPT"] = "0"; e["LC_ALL"] = "C"
     try:
-        r = subprocess.run(["git", "-C", cwd, *args], capture_output=True, text=True, timeout=timeout, env=e)
+        r = subprocess.run(["git", "-C", cwd, *args], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout, env=e)
         return r.returncode, r.stdout, r.stderr
     except (OSError, subprocess.SubprocessError) as ex:
         return 1, "", str(ex)

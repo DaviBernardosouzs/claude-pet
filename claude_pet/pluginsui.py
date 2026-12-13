@@ -157,7 +157,7 @@ class PluginsPanel(QWidget):
     def market_age(self) -> str:
         try:
             import datetime as dt
-            d = json.loads(KNOWN.read_text())
+            d = json.loads(KNOWN.read_text(encoding="utf-8"))
             ts = max(dt.datetime.fromisoformat(v["lastUpdated"].replace("Z", "+00:00")).timestamp() for v in d.values() if "lastUpdated" in v)
         except (OSError, ValueError, KeyError):
             return ""

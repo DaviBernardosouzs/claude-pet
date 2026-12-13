@@ -51,8 +51,8 @@ def status(timeout: int = 15) -> Account:
         return Account(installed=False)
     ver = ""
     try:
-        ver = subprocess.run([exe, "--version"], capture_output=True, text=True, timeout=timeout).stdout.strip().split(" ")[0]
-        r = subprocess.run([exe, "auth", "status", "--json"], capture_output=True, text=True, timeout=timeout)
+        ver = subprocess.run([exe, "--version"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout).stdout.strip().split(" ")[0]
+        r = subprocess.run([exe, "auth", "status", "--json"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
         acc = parse_status(r.stdout) if r.stdout.strip() else Account(installed=True, error=(r.stderr or "sem resposta").strip()[:200])
     except (OSError, subprocess.SubprocessError) as e:
         acc = Account(installed=True, error=str(e)[:200])

@@ -106,7 +106,7 @@ def _pump(seconds: float):
 def _system_clipboard(cb) -> str:
     """O que o sistema (e nao so este processo) enxerga no clipboard: confirma que a troca chegou."""
     if shutil.which("qdbus6"):
-        r = subprocess.run(["qdbus6", "org.kde.klipper", "/klipper", "org.kde.klipper.klipper.getClipboardContents"], capture_output=True, text=True, timeout=5)
+        r = subprocess.run(["qdbus6", "org.kde.klipper", "/klipper", "org.kde.klipper.klipper.getClipboardContents"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=5)
         if r.returncode == 0:
             return r.stdout.rstrip("\n")
     return cb.text()

@@ -83,7 +83,7 @@ def set_autostart(on: bool):
         elif IS_WIN:
             _make_shortcut(f)
         else:
-            f.parent.mkdir(parents=True, exist_ok=True); f.write_text(_desktop("X-GNOME-Autostart-enabled=true\nX-KDE-autostart-after=panel\n"))
+            f.parent.mkdir(parents=True, exist_ok=True); f.write_text(_desktop("X-GNOME-Autostart-enabled=true\nX-KDE-autostart-after=panel\n"), encoding="utf-8")
     elif f.exists():
         f.unlink()
 
@@ -98,7 +98,7 @@ def install_menu_entry():
         _make_shortcut(menu_file()); return
     if ICON_SRC.exists():
         icon_file().parent.mkdir(parents=True, exist_ok=True); shutil.copyfile(ICON_SRC, icon_file())
-    menu_file().parent.mkdir(parents=True, exist_ok=True); menu_file().write_text(_desktop())
+    menu_file().parent.mkdir(parents=True, exist_ok=True); menu_file().write_text(_desktop(), encoding="utf-8")
 
 def remove_menu_entry():
     m = menu_file()

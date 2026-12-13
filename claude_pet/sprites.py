@@ -34,7 +34,7 @@ def _recolor(c: str) -> str:
 
 class Animation:
     def __init__(self, name: str):
-        d = json.loads((BASE / OPT.accessory / f"{name}.json").read_text())
+        d = json.loads((BASE / OPT.accessory / f"{name}.json").read_text(encoding="utf-8"))
         self.name = name
         self.w, self.h, self.ox, self.oy = d["w"], d["h"], d["ox"], d["oy"]
         self.duration = max(d["duration_ms"], 1)

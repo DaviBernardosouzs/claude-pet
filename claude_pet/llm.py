@@ -14,20 +14,20 @@ BASE = ["--no-chrome", "--tools", "", "--no-session-persistence", "--output-form
 
 def record(kind: str, usage: dict, cost: float):
     try:
-        rows = json.loads(LEDGER.read_text()) if LEDGER.exists() else []
+        rows = json.loads(LEDGER.read_text(encoding="utf-8")) if LEDGER.exists() else []
     except (OSError, ValueError):
         rows = []
     tok = int(usage.get("input_tokens", 0)) + int(usage.get("cache_creation_input_tokens", 0)) + int(usage.get("cache_read_input_tokens", 0)) + int(usage.get("output_tokens", 0))
     rows.append({"t": time.time(), "kind": kind, "tokens": tok, "cost": cost})
     try:
-        LEDGER.parent.mkdir(parents=True, exist_ok=True); LEDGER.write_text(json.dumps(rows[-500:]))
+        LEDGER.parent.mkdir(parents=True, exist_ok=True); LEDGER.write_text(json.dumps(rows[-500:]), encoding="utf-8")
     except OSError:
         pass
 
 def totals() -> dict:
     """{'calls': n, 'tokens': n, 'cost': US$} de todas as chamadas de apoio ja feitas."""
     try:
-        rows = json.loads(LEDGER.read_text())
+        rows = json.loads(LEDGER.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         rows = []
     return {"calls": len(rows), "tokens": sum(r.get("tokens", 0) for r in rows), "cost": sum(r.get("cost", 0.0) for r in rows)}

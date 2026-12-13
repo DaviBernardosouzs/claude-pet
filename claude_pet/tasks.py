@@ -37,14 +37,14 @@ def clean_subject(text: str, fallback: str) -> str:
 def templates() -> list:
     f = CONF / "prompts.json"
     try:
-        data = json.loads(f.read_text())
+        data = json.loads(f.read_text(encoding="utf-8"))
         if isinstance(data, list) and data:
             return [t for t in data if isinstance(t, dict) and t.get("label") and t.get("prompt")]
     except (OSError, ValueError):
         pass
     try:
         CONF.mkdir(parents=True, exist_ok=True)
-        f.write_text(json.dumps(DEFAULT_TEMPLATES, ensure_ascii=False, indent=2) + "\n")   # modelos editaveis pelo usuario
+        f.write_text(json.dumps(DEFAULT_TEMPLATES, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")   # modelos editaveis pelo usuario
     except OSError:
         pass
     return DEFAULT_TEMPLATES
@@ -110,7 +110,7 @@ class TaskManager(QObject):
     # ---- persistencia
     def _load(self):
         try:
-            for d in json.loads((DATA / "tasks.json").read_text()):
+            for d in json.loads((DATA / "tasks.json").read_text(encoding="utf-8")):
                 t = Task(**d)
                 if t.status in ("queued", "running", "waiting"):
                     t.status = "failed"; t.result = t.result or "Interrompida: o claude-pet foi fechado."; t.finished = t.finished or time.time()
@@ -121,7 +121,7 @@ class TaskManager(QObject):
     def _save(self):
         try:
             DATA.mkdir(parents=True, exist_ok=True)
-            (DATA / "tasks.json").write_text(json.dumps([asdict(t) for t in self.tasks[-80:]], ensure_ascii=False))
+            (DATA / "tasks.json").write_text(json.dumps([asdict(t) for t in self.tasks[-80:]], ensure_ascii=False), encoding="utf-8")
         except OSError:
             pass
 
