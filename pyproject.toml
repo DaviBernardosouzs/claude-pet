@@ -3,7 +3,10 @@ name = "claude-pet"
 version = "0.1.0"
 description = "Mascote do Claude Code andando pela tela, com mini chat do Claude"
 requires-python = ">=3.11"
-dependencies = ["pyside6-essentials>=6.8"]
+dependencies = [
+    "markdown-it-py>=4.3.0",
+    "pyside6-essentials>=6.8",
+]
 
 [project.scripts]
 claude-pet = "claude_pet.main:main"

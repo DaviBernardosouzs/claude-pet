@@ -204,7 +204,7 @@ class Pet(QWidget):
         if self.chat.isVisible():
             self.chat.hide(); self.set_mode("idle", "idle", 2000)
         else:
-            self.chat.show_near(self.x_center() - 180, self.y())
+            self.chat.show_near(self.x_center() - 220, self.y())
             self.set_mode("chat", "greeting", 2500)
         self.last_activity.restart()
 

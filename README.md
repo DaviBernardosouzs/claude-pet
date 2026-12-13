@@ -33,7 +33,7 @@ Sessões do Claude Code já abertas só enviam eventos depois de reiniciadas. O 
 (`CLAUDE_PET_CHILD`).
 
 ## Uso
-- Clique no bichinho: abre/fecha o mini chat (`claude -p` em streaming, mantém a sessão).
+- Clique no bichinho: abre/fecha o chat no estilo do Claude (tema escuro, resposta em serifa, markdown com listas, código, tabelas e links; `claude -p` em streaming, mantém a sessão). Enter envia, Shift+Enter quebra linha, `■` interrompe, `＋` abre chat novo, `>_` continua no terminal.
 - Arrastar: move; ao soltar ele volta ao chão.
 - Botão direito: me seguir, abrir chat, abrir no terminal, sair.
 - Botão "Terminal" no chat: abre o `claude` completo no Konsole retomando a mesma sessão.
