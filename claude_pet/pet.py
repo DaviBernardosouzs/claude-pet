@@ -7,7 +7,7 @@ from PySide6.QtWidgets import QApplication, QMenu, QWidget
 from . import sprites
 from .chat import ChatWindow, ClaudeRunner
 
-SCALE = 4.0            # pixels de tela por celula do sprite
+SCALE = 3.0            # pixels de tela por celula do sprite
 SPEED = 90.0           # px/s andando
 FOLLOW_SPEED = 150.0
 SLEEP_AFTER_MS = 120_000
