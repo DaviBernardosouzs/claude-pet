@@ -1,8 +1,8 @@
 """Janela do mascote: anda pela base da tela, segue o cursor, abre o mini chat ao clicar."""
 import os, random, shutil, subprocess
 from PySide6.QtCore import QElapsedTimer, QPoint, QTimer, Qt, Signal
-from PySide6.QtGui import QAction, QCursor, QPainter
-from PySide6.QtWidgets import QApplication, QMenu, QWidget
+from PySide6.QtGui import QAction, QCursor, QIcon, QPainter, QPixmap
+from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QWidget
 
 from . import sprites
 from .bridge import Bridge
@@ -54,6 +54,29 @@ class Pet(QWidget):
         self.clock = QElapsedTimer(); self.clock.start()
         self.timer = QTimer(self); self.timer.timeout.connect(self._tick); self.timer.start(33)
         self._place_ground()
+        self._make_tray()
+
+    # ---- bandeja do sistema: e por ela que o bichinho escondido volta
+    def _make_tray(self):
+        a = sprites.get("idle")
+        pm = QPixmap(int(a.w), int(a.h)); pm.fill(Qt.GlobalColor.transparent)
+        pp = QPainter(pm); a.paint(pp, 0, 1.0); pp.end()
+        self.tray = QSystemTrayIcon(QIcon(pm.copy(0, 18, int(a.w), int(a.h) - 18)), self)
+        self.tray.setToolTip("Claude Pet")
+        m = QMenu()
+        m.addAction("Mostrar / esconder bichinho").triggered.connect(self.toggle_visible)
+        m.addAction("Abrir chat").triggered.connect(self.toggle_chat)
+        m.addSeparator()
+        m.addAction("Sair").triggered.connect(QApplication.quit)
+        self.tray.setContextMenu(m)
+        self.tray.activated.connect(lambda r: self.toggle_visible() if r == QSystemTrayIcon.ActivationReason.Trigger else None)
+        self.tray.show()
+
+    def toggle_visible(self):
+        if self.isVisible():
+            self.chat.hide(); self.bubble.hide(); self.hide()
+        else:
+            self.show()
 
     # ---- geometria
     def screen_geo(self):
@@ -218,6 +241,7 @@ class Pet(QWidget):
         m.addAction(a)
         m.addAction("Abrir chat").triggered.connect(self.toggle_chat)
         m.addAction("Abrir no terminal").triggered.connect(self.open_terminal)
+        m.addAction("Esconder bichinho (volta pela bandeja)").triggered.connect(self.toggle_visible)
         m.addSeparator()
         m.addAction("Sair").triggered.connect(QApplication.quit)
         m.exec(e.globalPos())

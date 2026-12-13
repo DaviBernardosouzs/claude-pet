@@ -128,9 +128,12 @@ class ChatWindow(QWidget):
             b = QPushButton(txt); b.setProperty("class", "flat"); b.setToolTip(tip); b.setCursor(Qt.CursorShape.PointingHandCursor)
             b.setStyleSheet("")  # usa a regra de classe
             return b
-        new_b, term_b, close_b = flat("＋", "Novo chat"), flat(">_", "Abrir no terminal"), flat("✕", "Fechar")
+        new_b, term_b = flat("＋", "Novo chat"), flat(">_", "Abrir no terminal")
+        self.min_b, self.max_b, close_b = flat("—", "Minimizar"), flat("▢", "Maximizar"), flat("✕", "Fechar")
         head = QHBoxLayout(); head.setContentsMargins(16, 12, 10, 4)
-        head.addLayout(tcol); head.addStretch(); head.addWidget(new_b); head.addWidget(term_b); head.addWidget(close_b)
+        head.addLayout(tcol); head.addStretch()
+        for b in (new_b, term_b, self.min_b, self.max_b, close_b):
+            head.addWidget(b)
 
         # conversa
         self.view = QTextBrowser(); self.view.setOpenExternalLinks(True)
@@ -147,10 +150,13 @@ class ChatWindow(QWidget):
         row = QHBoxLayout(box); row.setContentsMargins(14, 6, 8, 6); row.addWidget(self.input, 1); row.addWidget(self.send_b, 0, Qt.AlignmentFlag.AlignBottom)
         lay = QVBoxLayout(self); lay.setContentsMargins(0, 0, 0, 0); lay.setSpacing(0)
         lay.addLayout(head); lay.addWidget(self.view, 1)
-        wrap = QHBoxLayout(); wrap.setContentsMargins(14, 8, 14, 14); wrap.addWidget(box)
-        lay.addLayout(wrap)
+        self.composer_wrap = QWidget(); wrap = QHBoxLayout(self.composer_wrap); wrap.setContentsMargins(14, 8, 14, 14); wrap.addWidget(box)
+        lay.addWidget(self.composer_wrap)
+        self._collapsed = False; self._big = False
+        self._size_n = (440, 600); self._size_big = (720, 840); self._size_min = (440, 56)
 
         new_b.clicked.connect(self.new_chat); term_b.clicked.connect(self.expand_terminal); close_b.clicked.connect(self.hide)
+        self.min_b.clicked.connect(self.toggle_minimize); self.max_b.clicked.connect(self.toggle_maximize)
         self.input.submit.connect(self._send); self.send_b.clicked.connect(self._send_or_stop)
         self.input.textChanged.connect(self._on_text)
         runner.delta.connect(self._on_delta); runner.tool.connect(self._on_tool)
@@ -158,6 +164,32 @@ class ChatWindow(QWidget):
 
         self._render_timer = QTimer(self, singleShot=True, interval=50); self._render_timer.timeout.connect(self._render)
         self._first = True
+        self._render()
+
+    # ---- janela: minimizar / maximizar (a base fica no lugar, perto do bichinho)
+    def _resize_anchored(self, w: int, h: int):
+        bottom = self.y() + self.height()
+        scr = QApplication.screenAt(self.geometry().center()) or QApplication.primaryScreen()
+        g = scr.availableGeometry()
+        w, h = min(w, g.width() - 20), min(h, g.height() - 20)
+        self.setFixedSize(w, h)
+        x = min(max(g.left(), self.x()), g.right() - w)
+        self.move(x, min(max(g.top(), bottom - h), g.bottom() - h))
+
+    def toggle_minimize(self):
+        self._collapsed = not self._collapsed
+        self.view.setVisible(not self._collapsed); self.composer_wrap.setVisible(not self._collapsed)
+        self.min_b.setText("▭" if self._collapsed else "—"); self.min_b.setToolTip("Restaurar" if self._collapsed else "Minimizar")
+        self._resize_anchored(*(self._size_min if self._collapsed else (self._size_big if self._big else self._size_n)))
+        if not self._collapsed:
+            self._render(); self.input.setFocus()
+
+    def toggle_maximize(self):
+        if self._collapsed:
+            self.toggle_minimize()
+        self._big = not self._big
+        self.max_b.setText("❐" if self._big else "▢"); self.max_b.setToolTip("Restaurar tamanho" if self._big else "Maximizar")
+        self._resize_anchored(*(self._size_big if self._big else self._size_n))
         self._render()
 
     # ---- entrada
@@ -239,4 +271,5 @@ class ChatWindow(QWidget):
         py = max(g.top(), y - self.height() - 8)
         self.move(px, py)
         self.show(); self.raise_(); self.activateWindow()
-        self.input.setFocus()
+        if not self._collapsed:
+            self.input.setFocus()
