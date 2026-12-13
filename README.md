@@ -79,7 +79,7 @@ Como o «computer use» do Claude no desktop: o botão **🖱 PC** no chat deixa
 
 - **Desligado por padrão**, vale só na conversa em que você liga (confirmação) e **não gasta nada de contexto enquanto desligado**: as ferramentas nem são carregadas.
 - Ver a tela não pede aprovação (cada print gasta tokens). **Clicar, arrastar, rolar, teclar e digitar pedem a sua aprovação no bichinho, a cada ação**, ou por **5 minutos** se você liberar. Teclas perigosas (Alt+F4, Ctrl+Q…) sempre perguntam.
-- Um **anel vermelho** marca onde ele vai agir. Menu do bichinho > **■ Parar o controle do PC** nega tudo e desliga. Pet fechado = nenhuma ação (negado).
+- Um **cursor laranja do Claude** (a seta em pixel art com a etiqueta «Claude») desliza até onde ele vai agir e faz uma ondinha no clique. Menu do bichinho > **■ Parar o controle do PC** nega tudo e desliga. Pet fechado = nenhuma ação (negado).
 - Limite de 60 ações por minuto. Nunca vale para agentes de fundo.
 - Funciona no Wayland (KDE): usa mouse e teclado virtuais do `/dev/uinput` e o Spectacle para o print. `claude-pet doctor` diz se falta algo (normalmente permissão no `/dev/uinput`).
 
