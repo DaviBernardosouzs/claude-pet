@@ -53,9 +53,9 @@ class Step(QFrame):
 class SetupDialog(QDialog):
     _status = Signal(object)
 
-    def __init__(self, settings, parent=None):
+    def __init__(self, settings, parent=None, auto: bool = False):
         super().__init__(parent)
-        self.settings = settings
+        self.settings = settings; self.auto = auto
         self.setWindowTitle("Claude Pet · conta e configuração"); self.setStyleSheet(QSS); self.setMinimumWidth(540)
         h = QLabel("Primeiros passos"); h.setObjectName("h1")
         sub = QLabel("O pet roda o Claude Code que já está no seu computador e usa a sua conta. Ele não guarda senha nem token: o login é do próprio Claude Code, e nada sai da sua máquina por conta do pet.")
@@ -115,7 +115,8 @@ class SetupDialog(QDialog):
     def render_local(self):
         ok = install.hooks_installed()
         self.s_hooks.state(ok, "O pet reage ao que o seu Claude Code faz (lendo, editando, pedindo permissão…). Adiciona hooks ao ~/.claude/settings.json, com backup." if not ok
-                           else "Conectado: o pet recebe os eventos do Claude Code.")
+                           else ("Já conectei automaticamente ao seu Claude Code (com backup do settings.json). Dá para desconectar quando quiser." if self.auto
+                                 else "Conectado: o pet recebe os eventos do Claude Code."))
         self.s_hooks.buttons(("Desconectar", lambda: (install.uninstall(), self.render_local()), "link") if ok else ("Conectar agora", lambda: (install.install(), self.render_local()), "go"))
         auto = system.autostart_enabled()
         self.s_auto.state(auto, "O pet abre sozinho quando você liga o computador (os agendamentos só rodam com o pet aberto)." if not auto else "Ligado: o pet abre junto com o computador.")

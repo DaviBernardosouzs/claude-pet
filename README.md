@@ -5,14 +5,15 @@ Projeto **não oficial**, sem vínculo com a Anthropic.
 
 ## Instalar (para qualquer pessoa)
 Precisa de: Linux com sessão gráfica (X11, ou Wayland com XWayland), Python 3.11+ e o **Claude Code** instalado.
-O pet usa **a conta de quem estiver logada no Claude Code**: não guarda senha, token nem chave, e nada sai da máquina por conta dele.
+O pet é só uma extensão leve do seu Claude Code: usa **a conta de quem estiver logada nele**, não guarda senha, token nem chave, e nada sai da máquina por conta dele.
 
 ```bash
-uv tool install git+https://github.com/<dono>/claude-pet     # ou: pipx install git+https://github.com/<dono>/claude-pet
-claude-pet                  # abre; na primeira vez mostra o assistente de primeiros passos
+git clone <repositorio> claude-pet && cd claude-pet && ./install.sh     # instala, conecta ao seu Claude Code e abre o pet
+# ou, sem clonar:  uv tool install git+<repositorio>   (ou pipx install ...)  e depois  claude-pet
 ```
-O assistente confere o Claude Code, **conecta a sua conta** (abre o `claude auth login` num terminal e no navegador: assinatura Claude, API
-do Console ou SSO), liga os hooks, o início com o computador e escolhe a pasta padrão. Depois, botão direito no bichinho > *Conta e configuração…*.
+**Já sincroniza com o seu Claude:** na primeira vez, se o Claude Code está instalado e logado, o pet conecta os hooks sozinho (com backup do
+`~/.claude/settings.json`) e mostra o assistente só para você conferir. Se ainda não há conta, o assistente abre o `claude auth login`
+(assinatura Claude, API do Console ou SSO). Depois: botão direito no bichinho > *Conta e configuração…*.
 
 | Comando | O que faz |
 |---|---|
@@ -24,6 +25,14 @@ do Console ou SSO), liga os hooks, o início com o computador e escolhe a pasta 
 
 Sem Claude Code? Instale com `curl -fsSL https://claude.ai/install.sh | bash` ou `npm install -g @anthropic-ai/claude-code`
 (o assistente mostra e copia o comando; o pet nunca roda isso sozinho).
+
+## Quanto custa usar (tokens)
+**O pet não gasta tokens por existir.** Abrir o pet, os hooks, a lista de agentes, a conta, o painel de plugins e o painel Economia são locais e custam
+zero (há um teste automatizado que abre o pet, passa por todas as abas e garante que nenhum comando fala com o modelo). Só gasta quando você pede:
+- **Chat, agentes e tarefas:** são o seu Claude Code de verdade, no seu plano, com o mesmo custo de usar o `claude` no terminal. Os medidores mostram o contexto e o custo.
+- **✨ Melhorar prompt** e a **mensagem de commit:** chamadas de apoio ao Haiku **sem carregar seus plugins, skills, MCPs, hooks nem CLAUDE.md**
+  (medido: ~3,8 mil tokens de contexto e US$ 0,0001, contra ~13,7 mil e US$ 0,0016 de um `claude` completo; 16 vezes menos).
+- A aba **Economia > Gasto do próprio pet** soma cada uma dessas chamadas, para você conferir.
 
 **Privacidade:** tudo roda localmente. Os hooks só avisam o pet por um socket local (`$XDG_RUNTIME_DIR/claude-pet.sock`), com o nome da ferramenta
 e um trecho curto (arquivo ou comando), nunca o conteúdo. Não há telemetria. Cada pessoa usa o plano e o limite da própria conta.

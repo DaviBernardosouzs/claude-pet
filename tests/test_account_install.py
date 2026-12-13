@@ -49,3 +49,14 @@ def test_install_is_idempotent(tmp_path, monkeypatch):
 def test_hook_command_uses_pets_own_python():
     import sys
     assert install._cmd().startswith(sys.executable)
+
+def test_auto_sync_connects_only_when_logged_in(tmp_path, monkeypatch):
+    _isolate(monkeypatch, tmp_path)
+    monkeypatch.setattr(account, "status", lambda: account.Account(installed=True, logged_in=False))
+    assert install.auto_sync() == [] and not install.hooks_installed()            # sem conta: nao mexe em nada
+    monkeypatch.setattr(account, "status", lambda: account.Account(installed=True, logged_in=True))
+    assert install.auto_sync() == ["hooks"] and install.hooks_installed()          # com conta: conecta sozinho
+    assert (tmp_path / ".claude" / "settings.json.bak-claude-pet").exists()
+    assert install.auto_sync() == []                                                # ja conectado: nao repete
+    monkeypatch.setattr(account, "status", lambda: account.Account(installed=False))
+    install.uninstall(); assert install.auto_sync() == []                           # sem Claude Code: nada a fazer

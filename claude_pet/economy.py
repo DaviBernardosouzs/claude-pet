@@ -4,7 +4,7 @@ from PySide6.QtCore import QObject, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import (QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QPushButton, QScrollArea, QVBoxLayout, QWidget)
 
-from . import render
+from . import llm, render
 from .pluginsui import PluginService
 from .ui import Switch
 
@@ -231,6 +231,13 @@ class EconomyPanel(QScrollArea):
         # --- consumo real
         self.lay.addWidget(self._label("CONSUMO REAL · 7 DIAS", "sect", style=f"color:{render.MUTED};font-size:10px;font-weight:700;letter-spacing:1px;margin-top:10px;"))
         self.lay.addWidget(self._usage_block())
+        # --- gasto do proprio pet
+        self.lay.addWidget(self._label("GASTO DO PRÓPRIO PET", "sect", style=f"color:{render.MUTED};font-size:10px;font-weight:700;letter-spacing:1px;margin-top:10px;"))
+        h = llm.totals()
+        self.lay.addWidget(self._label(
+            (f"{h['calls']} chamada{'s' if h['calls'] != 1 else ''} de apoio · {fmt(h['tokens'])} tokens · US$ {h['cost']:.4f}" if h["calls"] else "Nenhuma chamada até agora: 0 tokens.")
+            + "\nO pet só gasta quando você pede (✨ melhorar prompt, mensagem de commit) e essas chamadas rodam sem seus plugins, skills e hooks, bem mais baratas. "
+              "Hooks, lista de agentes, conta e este painel são locais e custam zero. O chat e os agentes usam o seu plano como o Claude normal."))
         # --- ferramentas
         self.lay.addWidget(self._label("FERRAMENTAS QUE AJUDAM A ECONOMIZAR", "sect", style=f"color:{render.MUTED};font-size:10px;font-weight:700;letter-spacing:1px;margin-top:10px;"))
         for name, repo, meta, what in TOOLS:

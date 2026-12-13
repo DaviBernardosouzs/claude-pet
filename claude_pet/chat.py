@@ -14,7 +14,7 @@ from .pluginsui import PluginsPanel
 from .economy import EconomyPanel
 from .ui import MENU_QSS, Select, Switch, mark, menu
 from .ux import Toast
-from . import gitutil
+from . import gitutil, llm
 from .hook import describe
 
 ACTIONS = [
@@ -572,20 +572,15 @@ class ChatWindow(QWidget):
         text = self.input.toPlainText().strip()
         if not text or getattr(self, "_improving", None):
             return
-        p = self._improving = QProcess(self)
-        env = QProcessEnvironment.systemEnvironment(); env.insert("CLAUDE_PET_CHILD", "1"); p.setProcessEnvironment(env)
-        p.setWorkingDirectory(self.runner.cwd)
         self.spark_b.setText("…"); self.spark_b.setEnabled(False)
-        def done(code, _s, p=p):
-            out = bytes(p.readAllStandardOutput()).decode("utf-8", "replace").strip()
+        def done(out):
             self._improving = None; self.spark_b.setText("✨"); self.spark_b.setEnabled(True)
-            if code == 0 and out:
+            if out:
                 self.input.selectAll(); self.input.insertPlainText(out)      # Ctrl+Z desfaz
                 self.input.setFocus()
-            p.deleteLater()
-        p.finished.connect(done)
-        p.start("claude", ["-p", IMPROVE.format(t=text), "--model", "haiku", "--no-chrome", "--tools", "", "--no-session-persistence", "--output-format", "text"])
-        p.closeWriteChannel()
+            else:
+                self.toast.show_msg("Não consegui melhorar o prompt agora", ms=3000)
+        self._improving = llm.quick(self, "melhorar-prompt", IMPROVE.format(t=text), done)
 
     # ---- anexos: arquivo, pasta, imagem, texto ou link soltos no bichinho
     def attach(self, kind: str, ref: str, label: str, sub: str = ""):

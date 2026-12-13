@@ -3,7 +3,7 @@ import json, os, pathlib, time, uuid
 from dataclasses import asdict, dataclass, field
 from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QTimer, Signal
 
-from . import gitutil
+from . import gitutil, llm
 from .runner import ClaudeRunner
 
 DATA = pathlib.Path(os.environ.get("XDG_DATA_HOME") or pathlib.Path.home() / ".local" / "share") / "claude-pet"
@@ -220,19 +220,8 @@ class TaskManager(QObject):
             self.notice.emit("Nada seguro para commitar" + (f" (ignorados: {', '.join(skipped[:3])})" if skipped else "")); return
         self.notice.emit("Preparando a mensagem do commit…")
         listing = "\n".join(f"{c['status']} {c['path']} (+{c['add']} −{c['del']})" for c in files[:25])
-        p = QProcess(self)
-        env = QProcessEnvironment.systemEnvironment(); env.insert("CLAUDE_PET_CHILD", "1"); p.setProcessEnvironment(env); p.setWorkingDirectory(t.cwd)
-        def done(code, _s, p=p):
-            try:
-                out = bytes(p.readAllStandardOutput()).decode("utf-8", "replace") if code == 0 else ""
-                p.deleteLater()
-            except RuntimeError:
-                return
-            self._confirm_commit(t, files, skipped, clean_subject(out, t.title.replace("⏱ ", "").strip()[:68]))
-        p.finished.connect(done)
-        p.start("claude", ["-p", COMMIT_PROMPT.format(ask=t.prompt[:400], files=listing), "--model", "haiku", "--no-chrome", "--tools", "",
-                           "--no-session-persistence", "--output-format", "text"])
-        p.closeWriteChannel()
+        llm.quick(self, "mensagem-de-commit", COMMIT_PROMPT.format(ask=t.prompt[:400], files=listing),
+                  lambda out, t=t, files=files, skipped=skipped: self._confirm_commit(t, files, skipped, clean_subject(out, t.title.replace("⏱ ", "").strip()[:68])))
 
     def _confirm_commit(self, t: Task, files: list, skipped: list, subject: str):
         msg = self.commit_message(t, subject)

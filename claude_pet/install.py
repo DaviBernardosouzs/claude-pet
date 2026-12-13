@@ -62,6 +62,16 @@ def hooks_installed() -> bool:
     hooks = _load().get("hooks", {})
     return all(any(_ours(e) for e in hooks.get(ev, [])) for ev in EVENTS)
 
+def auto_sync() -> list:
+    """Primeira execucao: se o Claude Code existe e ja tem conta, conecta os hooks sozinho (com backup) e devolve o que fez."""
+    acc = account.status()
+    if acc.installed and acc.logged_in and not hooks_installed():
+        import contextlib, io
+        with contextlib.redirect_stdout(io.StringIO()):
+            install()
+        return ["hooks"]
+    return []
+
 def install_all():
     """Tudo de uma vez: hooks no Claude Code, iniciar com o computador e entrada no menu de aplicativos."""
     install()

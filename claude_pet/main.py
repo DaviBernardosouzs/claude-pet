@@ -51,9 +51,10 @@ def main():
     if arg == "setup":
         from .setupui import SetupDialog
         SetupDialog(st).exec(); return
-    if not st.onboarded:                      # primeira vez: assistente antes do pet
+    if not st.onboarded:                      # primeira vez: sincroniza com o Claude da pessoa e mostra o assistente antes do pet
+        from .install import auto_sync
         from .setupui import SetupDialog
-        SetupDialog(st).exec()
+        SetupDialog(st, auto=bool(auto_sync())).exec()
         st = Settings.load()
     from .pet import Pet
     pet = Pet(cwd=os.environ.get("CLAUDE_PET_CWD") or st.workdir or os.path.expanduser("~"))   # como o claude normal: parte da pasta pessoal
