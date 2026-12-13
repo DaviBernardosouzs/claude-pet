@@ -1,6 +1,6 @@
 """Carrega animacoes por quadros (assets/anim/*.json) e as desenha com QPainter."""
 import json, pathlib
-from PySide6.QtCore import QRect, QRectF
+from PySide6.QtCore import QRect, QRectF, Qt
 from PySide6.QtGui import QColor, QPainter, QRegion
 
 ANIM_DIR = pathlib.Path(__file__).resolve().parent.parent / "assets" / "anim"
@@ -48,7 +48,7 @@ class Animation:
             p.scale(-1, 1)
         p.scale(scale, scale)
         p.translate(-self.ox, -self.oy)
-        p.setPen(0)
+        p.setPen(Qt.PenStyle.NoPen)  # sem contorno
         for x, y, w, h, c in self.frames[self.frame_at(t_ms)]:
             col = self._colors.get(c)
             if col is None:

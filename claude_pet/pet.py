@@ -7,13 +7,13 @@ from PySide6.QtWidgets import QApplication, QMenu, QWidget
 from . import sprites
 from .chat import ChatWindow, ClaudeRunner
 
-SCALE = 0.5
+SCALE = 4.0            # pixels de tela por celula do sprite
 SPEED = 90.0           # px/s andando
 FOLLOW_SPEED = 150.0
 SLEEP_AFTER_MS = 120_000
-FEET_PAD = 25          # unidades em branco abaixo dos pes na animacao
+FEET_PAD = 0           # o sprite encosta na borda de baixo do canvas
 IDLES = ["idle", "idle-breathe", "idle-look-around"]
-GAGS = ["gag-coffee", "gag-dance", "gag-nap", "gag-robot", "gag-prompt", "gag-tokens", "gag-buffering"]
+GAGS = ["reading", "thinking", "waiting-for-you"]
 CHAT_ANIM = {"thinking": "thinking", "typing": "typing", "idle": "done", "error": "error"}
 
 class Pet(QWidget):

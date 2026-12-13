@@ -27,7 +27,11 @@ qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect better_blur_dx
 ```
 
 ## Animações
-`python3 tools/extract.py` converte `assets/src/*.svg` em `assets/anim/*.json` (quadros + linha do tempo).
+O mascote é desenhado em grade de pixels, sem contorno preto, em `tools/build_sprites.py`.
+`python3 tools/build_sprites.py` gera `assets/anim/*.json` (quadros + linha do tempo).
+Estados: `idle`, `idle-breathe`, `idle-look-around`, `walking`, `greeting`, `waiting-for-you`,
+`done`, `error`, `thinking` (balão), `typing` (notebook), `reading` e `asleep` (deitado sob o livro).
+`tools/trace.py` traça uma imagem de pixel art ampliada para uma grade limpa.
 
 ## Pendente
 - Modo "ouvir" por voz (transcrição fora do notebook, no shaco-pc).

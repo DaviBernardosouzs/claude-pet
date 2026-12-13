@@ -2,7 +2,7 @@
 
 Projeto não oficial, sem vínculo com a Anthropic. O personagem do Claude pertence à Anthropic.
 
-A arte em `assets/src/` e `assets/anim/` vem do pack do projeto
-[Harriszed/claude-desktop-pet](https://github.com/Harriszed/claude-desktop-pet) (Mascot Studio v1.7.x),
-baseado na referência de Ayotomiwa Wale-Durojaye. Esse pack não declara licença de redistribuição da arte.
-Por isso este repositório é **privado**: uso pessoal. Não publique nem use comercialmente sem permissão.
+Os sprites foram redesenhados à mão (`tools/build_sprites.py`) a partir de imagens de referência de
+pixel art do Clawd enviadas pelo autor (poses: em pé/pensando, digitando no notebook, deitado sob um livro).
+O balão de pensamento foi traçado da primeira referência (`assets/trace/ref1.json`). Não há mais arte do pack
+de terceiros no repositório. Mantenha o repositório privado: a origem das referências é desconhecida.
