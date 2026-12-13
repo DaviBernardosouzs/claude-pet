@@ -56,6 +56,7 @@ class Pet(QWidget):
         self.bridge.ask.connect(self._ask_in); self.bridge.ask_cancelled.connect(self._ask_gone)
         self.runner.permission.connect(self._ask_in_chat); self.runner.permission_gone.connect(self._ask_gone)
         self.tasks = self.chat.tasks; self._task_mode = False
+        self.chat.context_warning.connect(self._context_warning)
         self.tasks.permission.connect(self._ask_in_chat); self.tasks.permission_gone.connect(self._ask_gone)
         self.tasks.changed.connect(self._tasks_changed); self.tasks.done.connect(self._task_done)
         self.anim = sprites.get("greeting")
@@ -179,6 +180,10 @@ class Pet(QWidget):
         self.asks.append((msg, handle))
         if not self.askbox.isVisible():
             self._ask_next()
+
+    def _context_warning(self, pct: float):
+        if self.mode not in ("drag", "fall") and not self.askbox.isVisible():
+            self.set_mode("claude", "alert", 6000); self.bubble.say(f"⚠ Contexto em {pct:.0f}%: passar o bastão?", 8000)
 
     # ---- tarefas em segundo plano
     def _tasks_changed(self):

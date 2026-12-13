@@ -32,6 +32,7 @@ class ClaudeRunner(QObject):
     finished = Signal(bool)
     permission = Signal(dict, object)      # resumo para a caixa Sim/Nao, RunnerAsk
     permission_gone = Signal(str)
+    usage = Signal(dict)                   # contexto e custo depois de cada resposta
 
     def __init__(self, cwd: str):
         super().__init__()
@@ -46,6 +47,10 @@ class ClaudeRunner(QObject):
         self._turn = False
         self._got_text = False
         self._asks: dict[str, RunnerAsk] = {}
+        self.ctx_tokens = 0                # tokens no contexto agora
+        self.ctx_window = 0                # janela do modelo
+        self.cost_total = 0.0              # US$ desta conversa
+        self._cost_seen = 0.0
 
     @property
     def busy(self) -> bool:
@@ -93,6 +98,7 @@ class ClaudeRunner(QObject):
 
     def reset(self):
         self.stop(); self.session_id = None
+        self.ctx_tokens = 0; self.cost_total = 0.0; self._cost_seen = 0.0
 
     def restart_next(self):
         """Mudou modelo/Chrome/modo: o processo atual e descartado e o proximo envio retoma a sessao."""
@@ -147,8 +153,26 @@ class ClaudeRunner(QObject):
                 self.session_id = ev.get("session_id", self.session_id)
                 if not self._got_text and ev.get("result"):
                     self.delta.emit(ev["result"])
+                self._read_usage(ev)
                 self._turn = False
                 self.finished.emit(not ev.get("is_error", False))
+
+    def _read_usage(self, ev: dict):
+        """Contexto = entrada + cache da ultima chamada; janela = a do modelo que mais trabalhou; custo acumulado."""
+        try:
+            u = ev.get("usage") or {}
+            it = (u.get("iterations") or [u])[-1]
+            self.ctx_tokens = int(it.get("input_tokens", 0)) + int(it.get("cache_read_input_tokens", 0)) + int(it.get("cache_creation_input_tokens", 0))
+            mu = ev.get("modelUsage") or {}
+            if mu:
+                main = max(mu.values(), key=lambda m: m.get("inputTokens", 0) + m.get("cacheReadInputTokens", 0) + m.get("outputTokens", 0))
+                self.ctx_window = int(main.get("contextWindow") or self.ctx_window or 200_000)
+            total = float(ev.get("total_cost_usd") or 0.0)
+            self.cost_total += (total - self._cost_seen) if total >= self._cost_seen else total
+            self._cost_seen = total
+        except (TypeError, ValueError):
+            return
+        self.usage.emit({"ctx": self.ctx_tokens, "window": self.ctx_window, "cost": self.cost_total})
 
     def _control(self, ev: dict):
         rq = ev.get("request", {})

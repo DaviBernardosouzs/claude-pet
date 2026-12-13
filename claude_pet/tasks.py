@@ -46,6 +46,7 @@ class Task:
     finished: float = 0.0
     result: str = ""
     tools: int = 0
+    cost: float = 0.0
 
     @property
     def elapsed(self) -> float:
@@ -88,6 +89,11 @@ class TaskManager(QObject):
     @property
     def running(self) -> list:
         return [t for t in self.tasks if t.status in ("running", "waiting")]
+
+    def today_cost(self) -> float:
+        import datetime as dt
+        d0 = dt.datetime.combine(dt.date.today(), dt.time()).timestamp()
+        return sum(t.cost for t in self.tasks if t.finished >= d0)
 
     def today_stats(self):
         import datetime as dt
@@ -144,6 +150,7 @@ class TaskManager(QObject):
             t.status = "done" if ok else "failed"
         t.finished = time.time(); t.result = text[-4000:]
         t.session_id = (r.session_id if r else "") or t.session_id
+        t.cost = r.cost_total if r else t.cost
         if r:
             r.stop(); r.deleteLater()
         self._save(); self.changed.emit(); self._pump()

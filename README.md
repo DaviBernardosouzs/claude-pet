@@ -9,6 +9,17 @@ uv run claude-pet
 ```
 No Wayland (KDE) roda via XWayland (`QT_QPA_PLATFORM=xcb`) para poder se posicionar livremente.
 
+## Eficiência: use o Claude melhor e gaste menos
+- **Medidor de contexto e custo:** uma barra fina sob o cabeçalho do chat (verde, âmbar, vermelha) mostra quanto da janela do modelo já
+  foi usada, e o cabeçalho mostra «34% do contexto · US$ 0,12». Os números vêm do próprio Claude Code (tokens de entrada e cache,
+  janela do modelo e custo), não de estimativa.
+- **Passar o bastão:** ao chegar em 70% (e de novo em 85%), o chat e o bichinho avisam. O botão resume a conversa (objetivo, o que foi feito,
+  estado, problemas abertos e próximos passos), abre uma **sessão nova com contexto limpo** e já continua dali. Conversas longas ficam
+  mais caras, lentas e imprecisas; isso corta o desperdício sem perder o fio.
+- **✨ Melhorar prompt:** reescreve o seu pedido (com o Haiku, barato, sem ferramentas e sem salvar sessão) de forma clara e específica:
+  objetivo, contexto, restrições e como saber que está pronto. Entra na caixa de texto para você revisar; **Ctrl+Z** desfaz.
+- **Custo por tarefa e no dia:** cada tarefa mostra o gasto, e a aba Tarefas mostra o total de hoje.
+
 ## Tarefas: delegue e volte quando estiver pronto
 No chat, `☰` > **Tarefas** (ou botão direito no bichinho > *Nova tarefa em segundo plano…*, ou **Ctrl+Enter** na caixa de texto):
 escreva o que quer ou escolha um modelo pronto, escolha o projeto e **Rodar**. Cada tarefa roda num `claude` próprio, **em segundo

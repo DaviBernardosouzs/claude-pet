@@ -20,6 +20,29 @@ ACTIONS = [
     ("Perguntar…", ""),
 ]
 
+class CtxBar(QWidget):
+    """Barra fina: quanto do contexto do modelo ja foi usado (verde, ambar, vermelho)."""
+    def __init__(self):
+        super().__init__()
+        self.setFixedHeight(3); self.pct = 0.0
+
+    def set_pct(self, pct: float):
+        self.pct = max(0.0, min(pct, 100.0)); self.update()
+
+    def paintEvent(self, _):
+        p = QPainter(self); p.setPen(Qt.PenStyle.NoPen)
+        p.fillRect(self.rect(), QColor("#33322f"))
+        col = "#6fbf73" if self.pct < 60 else "#e5b94e" if self.pct < 80 else "#e5645c"
+        p.fillRect(0, 0, int(self.width() * self.pct / 100), self.height(), QColor(col))
+
+IMPROVE = ("Reescreva o pedido abaixo como um prompt claro e específico para um assistente de programação. "
+           "Mantenha a intenção e o idioma. Acrescente só o que faltar: objetivo, contexto relevante, restrições e como saber que está pronto. "
+           "Seja enxuto (no máximo 8 linhas). Responda SOMENTE com o prompt reescrito, sem comentários.\n\nPedido original:\n<<<\n{t}\n>>>")
+
+HANDOFF = ("Escreva uma nota de passagem de bastão desta conversa, para eu continuar em uma conversa nova com o contexto limpo. "
+           "Em português, no máximo 25 linhas, com: objetivo, o que já foi feito (arquivos e decisões), estado atual, problemas abertos e próximos passos exatos. "
+           "Não faça mais nada além de escrever a nota.")
+
 class Composer(QPlainTextEdit):
     submit = Signal()
     delegate = Signal()
@@ -90,6 +113,12 @@ QPushButton#run:hover {{ background:#e8896a; }}
 QLabel#stat {{ color:{render.MUTED}; font-family:Inter; font-size:11px; }}
 QWidget#trow {{ background:transparent; border-radius:12px; }}
 QWidget#trow:hover {{ background:#2e2d2b; }}
+QFrame#warnbar {{ background:#3a2f24; border:1px solid #6a4a2e; border-radius:12px; }}
+QLabel#warntxt {{ color:{render.SOFT}; font-family:Inter; font-size:11px; }}
+QPushButton#warnbtn {{ background:{render.ACCENT}; color:#fff; border:none; border-radius:9px; padding:5px 10px; font-family:Inter; font-size:11px; font-weight:700; }}
+QPushButton#warnbtn:hover {{ background:#e8896a; }}
+QPushButton#spark {{ background:transparent; color:{render.MUTED}; border:none; font-size:15px; padding:0 4px; }}
+QPushButton#spark:hover {{ color:{render.ACCENT}; }}
 QFrame#composer {{ background:{render.PANEL}; border:1px solid {render.BORDER}; border-radius:16px; }}
 QPlainTextEdit {{ background:transparent; border:none; color:{render.TEXT}; font-family:Inter; font-size:13px; }}
 QPushButton#send {{ background:{render.ACCENT}; color:#fff; border:none; border-radius:15px; font-size:15px; font-weight:700; }}
@@ -241,7 +270,8 @@ class TaskRow(QWidget):
             sub = f"{t.project} · {label} · {_mmss(t.elapsed)}" + (f" · {t.tools} ações" if t.tools else "")
         elif t.status == "done":
             snippet = " ".join(t.result.split())[:70]
-            sub = f"{t.project} · {_mmss(t.elapsed)} · {snippet}" if snippet else f"{t.project} · {_mmss(t.elapsed)}"
+            price = f" · US$ {t.cost:.2f}" if t.cost >= 0.005 else ""
+            sub = f"{t.project} · {_mmss(t.elapsed)}{price} · {snippet}" if snippet else f"{t.project} · {_mmss(t.elapsed)}{price}"
         else:
             sub = f"{t.project} · {label}"
         sl = QLabel(sub); sl.setObjectName("cardSub"); sl.setStyleSheet(f"color:{col if t.status == 'waiting' else render.MUTED};")
@@ -307,7 +337,8 @@ class TasksPanel(QWidget):
         self.list.clear()
         n, secs = self.mgr.today_stats()
         run = len(self.mgr.running)
-        self.stat.setText(f"Hoje: {n} concluída{'s' if n != 1 else ''} · {int(secs // 60)} min delegados" + (f" · {run} rodando" if run else ""))
+        cost = self.mgr.today_cost()
+        self.stat.setText(f"Hoje: {n} concluída{'s' if n != 1 else ''} · {int(secs // 60)} min delegados" + (f" · US$ {cost:.2f}" if cost >= 0.005 else "") + (f" · {run} rodando" if run else ""))
         order = {"waiting": 0, "running": 1, "queued": 2}
         for t in sorted(reversed(self.mgr.tasks), key=lambda t: order.get(t.status, 3)):
             it = QListWidgetItem(); it.setSizeHint(QSize(0, 56)); it.setFlags(Qt.ItemFlag.ItemIsEnabled)
@@ -483,6 +514,7 @@ class ChatWindow(QWidget):
     typing_changed = Signal(str)  # "thinking" | "typing" | "idle" | "error"
 
     settings_changed = Signal()
+    context_warning = Signal(float)
 
     def __init__(self, runner: ClaudeRunner, settings: Settings | None = None):
         super().__init__(None, Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint)
@@ -524,7 +556,10 @@ class ChatWindow(QWidget):
         self.input.setFixedHeight(40); self.input.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.send_b = QPushButton("↑"); self.send_b.setObjectName("send"); self.send_b.setFixedSize(30, 30)
         self.send_b.setCursor(Qt.CursorShape.PointingHandCursor); self.send_b.setEnabled(False)
-        row = QHBoxLayout(box); row.setContentsMargins(14, 6, 8, 6); row.addWidget(self.input, 1); row.addWidget(self.send_b, 0, Qt.AlignmentFlag.AlignBottom)
+        self.spark_b = QPushButton("✨"); self.spark_b.setObjectName("spark"); self.spark_b.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.spark_b.setToolTip("Melhorar o prompt (reescreve de forma clara e específica antes de enviar)")
+        row = QHBoxLayout(box); row.setContentsMargins(14, 6, 8, 6); row.addWidget(self.input, 1)
+        row.addWidget(self.spark_b, 0, Qt.AlignmentFlag.AlignBottom); row.addWidget(self.send_b, 0, Qt.AlignmentFlag.AlignBottom)
         lay = QVBoxLayout(self); lay.setContentsMargins(0, 0, 0, 0); lay.setSpacing(0)
         self.settings = settings or Settings.load()
         self.tasks = TaskManager(self.settings)
@@ -532,7 +567,8 @@ class ChatWindow(QWidget):
         self.history.open_task_sig.connect(self.open_task)
         self.history.custom.changed.connect(self.settings_changed)
         self.stack = QStackedWidget(); self.stack.addWidget(self.view); self.stack.addWidget(self.history)
-        lay.addLayout(head); lay.addWidget(self.stack, 1)
+        self.ctx_bar = CtxBar()
+        lay.addLayout(head); lay.addWidget(self.ctx_bar); lay.addWidget(self.stack, 1)
         self.composer_wrap = QWidget(); wrap = QVBoxLayout(self.composer_wrap); wrap.setContentsMargins(14, 6, 14, 14); wrap.setSpacing(6)
         self.model_b = QPushButton(); self.chrome_b = QPushButton("Chrome"); self.mode_b = QPushButton()
         for b in (self.model_b, self.chrome_b, self.mode_b):
@@ -554,13 +590,22 @@ class ChatWindow(QWidget):
             b.clicked.connect(lambda _=False, l=label: self.run_action(l)); grid.addWidget(b, i // 3, i % 3)
         al.addLayout(grid)
         self.bg_chk = QCheckBox("Rodar em segundo plano"); al.addWidget(self.bg_chk)
-        wrap.addWidget(self.att_box); wrap.addLayout(chips); wrap.addWidget(box)
+        self.warn_box = QFrame(); self.warn_box.setObjectName("warnbar"); self.warn_box.hide()
+        wl = QHBoxLayout(self.warn_box); wl.setContentsMargins(12, 8, 8, 8); wl.setSpacing(8)
+        self.warn_txt = QLabel(); self.warn_txt.setObjectName("warntxt"); self.warn_txt.setWordWrap(True)
+        self.warn_btn = QPushButton("Passar o bastão"); self.warn_btn.setObjectName("warnbtn"); self.warn_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        wx = QPushButton("✕"); wx.setObjectName("attx"); wx.setCursor(Qt.CursorShape.PointingHandCursor)
+        wl.addWidget(self.warn_txt, 1); wl.addWidget(self.warn_btn); wl.addWidget(wx)
+        wx.clicked.connect(self._dismiss_warn); self.warn_btn.clicked.connect(self.handoff)
+        self._warned = 0; self._handoff = False
+        wrap.addWidget(self.warn_box); wrap.addWidget(self.att_box); wrap.addLayout(chips); wrap.addWidget(box)
         lay.addWidget(self.composer_wrap)
         self._collapsed = False; self._big = False
         self._was_active = False       # so minimiza ao perder o foco depois de ter tido
         self._size_n = (440, 600); self._size_big = (720, 840); self._size_min = (440, 54)
 
         new_b.clicked.connect(self.new_chat); term_b.clicked.connect(self.expand_terminal); close_b.clicked.connect(self.hide)
+        self.spark_b.clicked.connect(self.improve_prompt); runner.usage.connect(self._on_usage)
         self.model_b.clicked.connect(self._model_menu); self.mode_b.clicked.connect(self._mode_menu); self.chrome_b.clicked.connect(self._toggle_chrome)
         self._apply_to_runner()
         self.hist_b.clicked.connect(self.toggle_history)
@@ -576,6 +621,61 @@ class ChatWindow(QWidget):
         self._first = True
         self._label()
         self._render()
+
+    # ---- eficiencia: contexto, custo, passar o bastao, melhorar prompt
+    def _on_usage(self, u: dict):
+        pct = 100.0 * u["ctx"] / u["window"] if u["window"] else 0.0
+        self.ctx_bar.set_pct(pct); self._label()
+        if pct >= 85 and self._warned < 2:
+            self._warned = 2; self._show_warn(pct, urgent=True)
+        elif pct >= 70 and self._warned < 1:
+            self._warned = 1; self._show_warn(pct, urgent=False)
+
+    def _show_warn(self, pct: float, urgent: bool):
+        self.warn_txt.setText(f"Contexto em {pct:.0f}%. " + ("Está quase cheio: o Claude fica mais lento, mais caro e perde detalhes. " if urgent
+                              else "Conversas muito longas ficam mais caras e menos precisas. ") + "Resumir e continuar num chat limpo?")
+        self.warn_box.show(); self.context_warning.emit(pct)
+
+    def _dismiss_warn(self):
+        self.warn_box.hide()
+
+    def handoff(self):
+        """Pede uma nota de passagem de bastao e continua num chat novo, com o contexto limpo."""
+        if self.runner.busy:
+            return
+        self.warn_box.hide(); self._handoff = True
+        self._send_text(HANDOFF, shown="↪ Passar o bastão: resumir e continuar em chat novo")
+
+    def _finish_handoff(self):
+        note = ""
+        if self.messages and self.messages[-1]["role"] == "assistant":
+            note = "\n".join(t for k, t in self.messages[-1]["parts"] if k == "text").strip()
+        if not note:
+            return
+        self.runner.reset(); self.ctx_bar.set_pct(0); self._warned = 0
+        self.messages = [{"role": "assistant", "parts": [("text", "**Nota de passagem de bastão**\n\n" + note)]}]
+        self._send_text("Contexto da conversa anterior (nota de passagem de bastão):\n\n" + note +
+                        "\n\nContinue a partir daí. Confirme em uma linha o que entendeu e aguarde o meu próximo pedido.",
+                        shown="↪ Continuando com o contexto limpo")
+
+    def improve_prompt(self):
+        text = self.input.toPlainText().strip()
+        if not text or getattr(self, "_improving", None):
+            return
+        p = self._improving = QProcess(self)
+        env = QProcessEnvironment.systemEnvironment(); env.insert("CLAUDE_PET_CHILD", "1"); p.setProcessEnvironment(env)
+        p.setWorkingDirectory(self.runner.cwd)
+        self.spark_b.setText("…"); self.spark_b.setEnabled(False)
+        def done(code, _s, p=p):
+            out = bytes(p.readAllStandardOutput()).decode("utf-8", "replace").strip()
+            self._improving = None; self.spark_b.setText("✨"); self.spark_b.setEnabled(True)
+            if code == 0 and out:
+                self.input.selectAll(); self.input.insertPlainText(out)      # Ctrl+Z desfaz
+                self.input.setFocus()
+            p.deleteLater()
+        p.finished.connect(done)
+        p.start("claude", ["-p", IMPROVE.format(t=text), "--model", "haiku", "--no-chrome", "--tools", "", "--no-session-persistence", "--output-format", "text"])
+        p.closeWriteChannel()
 
     # ---- anexos: arquivo, pasta, imagem, texto ou link soltos no bichinho
     def attach(self, kind: str, ref: str, label: str, sub: str = ""):
@@ -671,7 +771,13 @@ class ChatWindow(QWidget):
             st = "pronto" if self.messages else "clique para abrir"
         else:
             st = self.runner.session_id[:8] if self.runner.session_id else ""
-        self.sub.setText(f"{proj} · {st}" if st else proj)
+        bits = [proj] + ([st] if st else [])
+        r = self.runner
+        if r.ctx_window and r.ctx_tokens:
+            bits.append(f"{100 * r.ctx_tokens / r.ctx_window:.0f}% do contexto")
+        if r.cost_total >= 0.005:
+            bits.append(f"US$ {r.cost_total:.2f}")
+        self.sub.setText(" · ".join(bits))
 
     def open_task(self, t):
         self.runner.stop(); self.runner.cwd = t.cwd; self.runner.session_id = t.session_id or None
@@ -809,7 +915,7 @@ class ChatWindow(QWidget):
         self._render()
 
     def new_chat(self):
-        self.runner.reset(); self.messages.clear(); self.status = ""; self._enter_chat(); self._label(); self._render()
+        self.runner.reset(); self.messages.clear(); self.status = ""; self.ctx_bar.set_pct(0); self._warned = 0; self.warn_box.hide(); self._enter_chat(); self._label(); self._render()
 
     # ---- eventos do claude
     def _cur(self):
@@ -844,6 +950,10 @@ class ChatWindow(QWidget):
         self._label()
         self._render()
         self.typing_changed.emit("idle" if ok else "error")
+        if self._handoff:
+            self._handoff = False
+            if ok:
+                QTimer.singleShot(200, self._finish_handoff)
 
     # ---- desenho
     def _schedule(self):
