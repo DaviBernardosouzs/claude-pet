@@ -60,6 +60,9 @@ def main():
         from .install import auto_sync
         from .setupui import SetupDialog
         SetupDialog(st, auto=bool(auto_sync())).exec()
+        from . import system
+        if not system.autostart_enabled():          # primeira vez: passa a iniciar com o computador (desligue em Conta e configuração)
+            system.set_autostart(True); system.install_menu_entry()
         st = Settings.load()
     from .pet import Pet
     pet = Pet(cwd=os.environ.get("CLAUDE_PET_CWD") or st.workdir or os.path.expanduser("~"))   # como o claude normal: parte da pasta pessoal

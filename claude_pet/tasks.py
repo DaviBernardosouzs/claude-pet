@@ -23,6 +23,15 @@ COMMIT_PROMPT = ("Escreva UMA única linha de mensagem de commit no padrão Conv
                  "no formato tipo(escopo opcional): descrição no presente, sem ponto final e sem aspas. Tipos: feat, fix, docs, refactor, test, chore. "
                  "Responda SOMENTE com a linha.\n\nPedido que o agente recebeu:\n{ask}\n\nArquivos mudados:\n{files}")
 
+HEAVY = ("arquitet", "refator", "migra", "segurança", "seguranca", "performance", "otimiz", "debug", "concorrên", "concorren", "design", "projet")
+
+def route_model(prompt: str) -> str:
+    """Modelo automatico: pedidos curtos e simples vao para o Haiku (bem mais barato); o resto segue o padrao do Claude Code."""
+    low = prompt.lower()
+    if len(prompt) <= 240 and prompt.count("\n") <= 3 and not any(k in low for k in HEAVY):
+        return "haiku"
+    return ""
+
 def clean_subject(text: str, fallback: str) -> str:
     """Primeira linha util da resposta do modelo, sem aspas, crases nem prefixos; cai no fallback se vier vazia ou absurda."""
     for line in (text or "").splitlines():
@@ -70,15 +79,46 @@ class Task:
     overlap: bool = False        # outro agente mexeu na mesma pasta ao mesmo tempo
     committed: str = ""          # sha do commit feito pelo pet
     origin: str = ""            # "" = manual; "agendado" = veio de um agendamento
+    isolate: bool = False        # roda numa copia isolada (git worktree) para nao pisar em outro agente
+    origin_cwd: str = ""         # pasta original do projeto (cwd passa a ser a copia isolada)
+    worktree: str = ""
+    branch: str = ""
+    merged: str = ""             # branch em que foi mesclado
+    reviewed: bool = False       # dispensado da caixa de revisao
+    max_minutes: int = 0         # 0 = sem limite
+    max_cost: float = 0.0        # US$; 0 = sem limite
+    note: str = ""               # por que terminou (limite estourado, etc.)
 
     @property
     def stat(self) -> tuple:
         return len(self.changes), sum(c.get("add", 0) for c in self.changes), sum(c.get("del", 0) for c in self.changes)
 
     @property
+    def repo_cwd(self) -> str:
+        """Onde rodar comandos git deste resultado: a copia isolada, ou o projeto se ela ja foi removida (as fotos ficam no mesmo repositorio)."""
+        return self.cwd if os.path.isdir(self.cwd) else (self.origin_cwd or self.cwd)
+
+    @property
+    def pending_review(self) -> bool:
+        """Terminou com mudancas que ninguem commitou, mesclou nem dispensou."""
+        return self.status == "done" and bool(self.changes) and not self.committed and not self.merged and not self.reviewed
+
+    @property
     def elapsed(self) -> float:
         end = self.finished or time.time()
         return max(0.0, end - self.started) if self.started else 0.0
+
+def shutil_which_git() -> bool:
+    import shutil
+    return shutil.which("git") is not None
+
+def over_limit(t: Task, cost: float) -> str:
+    """Texto do motivo se o agente passou do limite de tempo ou de custo; '' se esta dentro."""
+    if t.max_minutes and t.elapsed > t.max_minutes * 60:
+        return f"passou do limite de {t.max_minutes} min"
+    if t.max_cost and cost >= t.max_cost:
+        return f"passou do limite de US$ {t.max_cost:.2f}"
+    return ""
 
 class LocalAsk:
     """Pedido de confirmacao feito pelo proprio pet (usa a mesma caixa Sim/Nao)."""
@@ -105,7 +145,17 @@ class TaskManager(QObject):
         self._runners: dict[str, ClaudeRunner] = {}
         self._text: dict[str, list] = {}
         self._load()
-        QTimer(self, interval=1000, timeout=lambda: self.running and self.changed.emit()).start()
+        QTimer(self, interval=1000, timeout=self._tick).start()
+
+    def _tick(self):
+        """Uma vez por segundo: atualiza a tela e confere os limites de tempo e custo de cada agente."""
+        for t in list(self.running):
+            r = self._runners.get(t.id)
+            why = over_limit(t, r.cost_total if r else t.cost)
+            if why:
+                t.note = why; self.cancel(t.id); self.notice.emit(f"Agente «{t.title[:40]}» parado: {why}")
+        if self.running:
+            self.changed.emit()
 
     # ---- persistencia
     def _load(self):
@@ -141,11 +191,13 @@ class TaskManager(QObject):
         return len(ok), sum(t.elapsed for t in ok)
 
     # ---- ciclo de vida
-    def add(self, prompt: str, cwd: str, model: str = "", title: str = "", origin: str = "") -> Task:
+    def add(self, prompt: str, cwd: str, model: str = "", title: str = "", origin: str = "", isolate: bool = False, max_minutes: int = 0, max_cost: float = 0.0) -> Task:
         prompt = prompt.strip()
         title = title or " ".join(prompt.split())[:70]
-        t = Task(id=uuid.uuid4().hex[:10], title=title, prompt=prompt, cwd=cwd,
-                 project=os.path.basename(cwd.rstrip("/")) or cwd, model=model, origin=origin)
+        if model == "auto":
+            model = route_model(prompt)
+        t = Task(id=uuid.uuid4().hex[:10], title=title, prompt=prompt, cwd=cwd, origin_cwd=cwd,
+                 project=os.path.basename(cwd.rstrip("/")) or cwd, model=model, origin=origin, isolate=isolate, max_minutes=max_minutes, max_cost=max_cost)
         self.tasks.append(t)
         self._pump()
         return t
@@ -156,8 +208,25 @@ class TaskManager(QObject):
             self._launch(t)
         self._save(); self.changed.emit()
 
+    def _isolate(self, t: Task):
+        """Se outro agente ja mexe neste repositorio (ou voce pediu), roda numa copia isolada (git worktree)."""
+        top = gitutil.toplevel(t.cwd)
+        if not top or not shutil_which_git():
+            return
+        busy = any(o.id != t.id and gitutil.toplevel(o.origin_cwd or o.cwd) == top and o.status in ("running", "waiting") for o in self.tasks)
+        if not (t.isolate or (busy and getattr(self.settings, "auto_isolate", True))):
+            return
+        wt = str(DATA / "worktrees" / f"{os.path.basename(top)}-{t.id}"); branch = f"claude-pet/{t.id}"
+        ok, info = gitutil.worktree_add(top, wt, branch)
+        if not ok:
+            t.note = "Não consegui criar a cópia isolada (" + info[:80] + "); rodou no projeto."; return
+        rel = os.path.relpath(t.cwd, top)
+        t.origin_cwd = t.cwd; t.worktree, t.branch, t.isolate = wt, branch, True
+        t.cwd = wt if rel == "." else os.path.join(wt, rel)
+
     def _launch(self, t: Task):
         from .settings import Settings
+        self._isolate(t)
         r = ClaudeRunner(t.cwd); r.mcp_off = list(Settings.load().mcp_off)
         st = self.settings
         r.model, r.chrome, r.mode = (t.model or st.model), st.chrome, st.perm_mode
@@ -237,6 +306,47 @@ class TaskManager(QObject):
         detail = subject + ("  ·  ignorados por segurança: " + ", ".join(skipped[:3]) if skipped else "")
         self.permission.emit({"question": f"Commitar {len(files)} arquivo{'s' if len(files) != 1 else ''} em {t.project}?", "detail": detail,
                               "danger": False, "cwd": f"{t.project} · commit", "id": "commit-" + t.id}, LocalAsk("commit-" + t.id, answered))
+
+    # ---- copia isolada (git worktree): mesclar ou descartar
+    def request_merge(self, t: Task):
+        """Commita o que o agente fez na branch dele e mescla na branch atual do projeto, depois de voce confirmar."""
+        if not t.worktree or t.merged or not os.path.isdir(t.worktree):
+            self.notice.emit("Esta tarefa não tem uma cópia isolada para mesclar."); return
+        top = gitutil.toplevel(t.origin_cwd)
+        safe = [p for p in gitutil.uncommitted(t.worktree) if not gitutil.is_sensitive(p)]
+        into = gitutil.current_branch(top) or "a branch atual"
+        n = len([c for c in t.changes if not c.get("sensitive")])
+        def answered(decision, t=t, top=top, safe=safe):
+            if decision != "allow":
+                return
+            if safe:
+                ok, info = gitutil.commit(t.worktree, safe, self.commit_message(t))
+                if not ok:
+                    self.notice.emit("Não consegui commitar na cópia isolada: " + info); return
+            ok, info = gitutil.merge(top, t.branch, f"Mescla o agente: {t.title.replace('⏱ ', '')[:60]}")
+            if not ok:
+                self.notice.emit(f"Não mesclei ({info}). Nada foi alterado no projeto; a branch {t.branch} continua guardada."); return
+            t.merged, t.reviewed = info, True
+            if not gitutil.uncommitted(t.worktree):                      # sobrou so o que e sensivel? entao mantem a copia
+                gitutil.worktree_remove(top, t.worktree, t.branch)
+            self._save(); self.changed.emit(); self.notice.emit(f"Mesclado em {info}")
+        self.permission.emit({"question": f"Mesclar o trabalho do agente em {into}?", "detail": f"{n} arquivo{'s' if n != 1 else ''} · branch {t.branch}",
+                              "danger": False, "cwd": f"{t.project} · mesclar", "id": "merge-" + t.id}, LocalAsk("merge-" + t.id, answered))
+
+    def request_discard(self, t: Task):
+        """Apaga a copia isolada e a branch (o trabalho do agente se perde), depois de confirmar."""
+        if not t.worktree or not os.path.isdir(t.worktree):
+            return
+        def answered(decision, t=t):
+            if decision != "allow":
+                return
+            gitutil.worktree_remove(gitutil.toplevel(t.origin_cwd), t.worktree, t.branch)
+            t.reviewed, t.note = True, "copia isolada descartada"; self._save(); self.changed.emit(); self.notice.emit("Cópia isolada descartada")
+        self.permission.emit({"question": "Descartar o trabalho deste agente?", "detail": f"apaga a cópia isolada e a branch {t.branch}", "danger": True,
+                              "cwd": f"{t.project} · descartar", "id": "discard-" + t.id}, LocalAsk("discard-" + t.id, answered))
+
+    def dismiss(self, t: Task):
+        t.reviewed = True; self._save(); self.changed.emit()
 
     def cancel(self, task_id: str):
         t = next((x for x in self.tasks if x.id == task_id), None)

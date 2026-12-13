@@ -10,7 +10,7 @@ from .schedules import DAYS, KINDS, Scheduler, describe, next_occurrence, valid_
 from .tasks import Task, TaskManager, templates
 from .ui import Select, Switch, menu
 
-MODELS = [("", "Padrão do Claude Code"), ("fable", "Fable"), ("opus", "Opus"), ("sonnet", "Sonnet"), ("haiku", "Haiku")]
+MODELS = [("", "Padrão do Claude Code"), ("auto", "Automático (Haiku nos pedidos simples)"), ("fable", "Fable"), ("opus", "Opus"), ("sonnet", "Sonnet"), ("haiku", "Haiku")]
 STATUS = {"queued": ("◌", "#9c9a92", "na fila"), "running": ("●", "#d97757", "rodando"), "waiting": ("▲", "#e5b94e", "esperando você"),
           "done": ("✓", "#6fbf73", "pronto"), "failed": ("✕", "#e5645c", "falhou"), "canceled": ("–", "#9c9a92", "cancelada")}
 SECT = f"color:{render.MUTED};font-family:Inter;font-size:10px;font-weight:700;letter-spacing:1px;"
@@ -124,6 +124,9 @@ class AgentsPanel(QWidget):
             b = QPushButton(d); b.setObjectName("chip"); b.setCheckable(True); b.setCursor(Qt.CursorShape.PointingHandCursor); b.setFixedWidth(46); self.f_days.append(b); dr.addWidget(b)
         self.days_w = QWidget(); self.days_w.setLayout(dr); self.days_w.hide()
         self.f_where = Select(); self.f_where.addItem("No pet · aprovações pela caixa Sim/Não", "pet"); self.f_where.addItem("Em segundo plano do Claude · sobrevive ao pet", "bg")
+        self.f_min = QLineEdit(); self.f_min.setObjectName("search"); self.f_min.setPlaceholderText("Limite de tempo (min)…"); self.f_min.setToolTip("O agente é parado ao passar disso. Vazio = sem limite.")
+        self.f_usd = QLineEdit(); self.f_usd.setObjectName("search"); self.f_usd.setPlaceholderText("Limite de custo (US$)…"); self.f_usd.setToolTip("O agente é parado ao passar disso. Vazio = sem limite.")
+        self.f_iso = Switch("Cópia isolada (git worktree): não mexe no seu projeto até você mesclar"); self.f_iso.setToolTip("Automático quando outro agente já está no mesmo repositório. Parte do último commit: mudanças ainda não commitadas não aparecem lá.")
         self.f_err = QLabel(); self.f_err.setWordWrap(True); self.f_err.setStyleSheet("color:#ff8a80;font-family:Inter;font-size:11px;"); self.f_err.hide()
         self.f_go = QPushButton("Rodar agora"); self.f_go.setObjectName("run"); self.f_cancel = QPushButton("Cancelar"); self.f_cancel.setObjectName("ghost")
         for b in (self.f_go, self.f_cancel): b.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -131,7 +134,8 @@ class AgentsPanel(QWidget):
         btns = QHBoxLayout(); btns.addStretch(); btns.addWidget(self.f_cancel); btns.addWidget(self.f_go)
         l.addWidget(self.f_name); l.addWidget(self.f_prompt); l.addWidget(self.f_tpl)
         l.addWidget(lab("Projeto")); l.addWidget(self.f_proj); l.addWidget(lab("Quando")); l.addLayout(when_row); l.addWidget(self.days_w)
-        l.addWidget(lab("Modelo")); l.addWidget(self.f_model); l.addWidget(lab("Onde roda")); l.addWidget(self.f_where); l.addWidget(self.f_err); l.addLayout(btns)
+        lim = QHBoxLayout(); lim.setSpacing(6); lim.addWidget(self.f_min); lim.addWidget(self.f_usd)
+        l.addWidget(lab("Modelo")); l.addWidget(self.f_model); l.addWidget(lab("Onde roda")); l.addWidget(self.f_where); l.addWidget(lab("Limites (opcional)")); l.addLayout(lim); l.addWidget(self.f_iso); l.addWidget(self.f_err); l.addLayout(btns)
         self.f_when.currentIndexChanged.connect(self._when_changed); self.f_cancel.clicked.connect(self.toggle_form); self.f_go.clicked.connect(self.submit_form)
         self._when_changed()
 
@@ -154,7 +158,14 @@ class AgentsPanel(QWidget):
         prompt = self.f_prompt.toPlainText().strip(); k = self.f_when.currentData(); where = self.f_where.currentData()
         cwd = self.f_proj.currentData() or self.cwd_provider(); model = self.f_model.currentData()
         err = ""
-        if not prompt: err = "Escreva o que o agente deve fazer."
+        mins, usd = self.f_min.text().strip(), self.f_usd.text().strip().replace(",", ".")
+        try:
+            lim_min = int(mins) if mins else 0; lim_usd = float(usd) if usd else 0.0
+            if lim_min < 0 or lim_usd < 0: raise ValueError
+        except ValueError:
+            lim_min, lim_usd, err = 0, 0.0, "Os limites precisam ser números positivos (minutos e dólares), ou ficar vazios."
+        if not err and not prompt: err = "Escreva o que o agente deve fazer."
+        if err: pass
         elif k != "now" and not valid_time(self.f_time.text().strip()): err = "Use a hora no formato HH:MM, por exemplo 08:00."
         elif k == "once":
             try:
@@ -170,30 +181,30 @@ class AgentsPanel(QWidget):
         if self.editing:
             s = self.editing
             s.name, s.prompt, s.cwd, s.project, s.kind, s.time = name, prompt, cwd, os.path.basename(cwd.rstrip("/")) or cwd, k, self.f_time.text().strip()
-            s.date = self.f_date.text().strip() if k == "once" else ""; s.days = [i for i, b in enumerate(self.f_days) if b.isChecked()]; s.where, s.model = where, model
+            s.date = self.f_date.text().strip() if k == "once" else ""; s.days = [i for i, b in enumerate(self.f_days) if b.isChecked()]; s.where, s.model = where, model; s.max_minutes, s.max_cost, s.isolate = lim_min, lim_usd, self.f_iso.isChecked()
             self.sched.save(); self.sched.changed.emit()
             n = next_occurrence(s, dt.datetime.now())
             self.toast.emit(f"Agendamento atualizado: {name}" + (f" · próxima: {when_text(n, dt.datetime.now())}" if n else ""), "", None)
             self.f_prompt.clear(); self.f_name.clear(); self.toggle_form(); return
         if k == "now":
-            self.start(prompt, cwd, name, model, where, "")
+            self.start(prompt, cwd, name, model, where, "", self.f_iso.isChecked(), lim_min, lim_usd)
             if where != "bg":
                 self.toast.emit(f"Agente iniciado: {name}", "", None)      # em segundo plano o aviso vem depois, com o resultado do --bg
         else:
             s = self.sched.add(name=name, prompt=prompt, cwd=cwd, project=os.path.basename(cwd.rstrip("/")) or cwd, kind=k, time=self.f_time.text().strip(),
                                date=self.f_date.text().strip() if k == "once" else "", days=[i for i, b in enumerate(self.f_days) if b.isChecked()],
-                               where=where, model=model)
+                               where=where, model=model, max_minutes=lim_min, max_cost=lim_usd, isolate=self.f_iso.isChecked())
             n = next_occurrence(s, dt.datetime.now())
             self.toast.emit(f"Agendado: {name}" + (f" · próxima: {when_text(n, dt.datetime.now())}" if n else ""), "", None)
-        self.f_prompt.clear(); self.f_name.clear(); self.toggle_form()
+        self.f_prompt.clear(); self.f_name.clear(); self.f_min.clear(); self.f_usd.clear(); self.f_iso.setChecked(False); self.toggle_form()
 
     # ---------------- execucao
-    def start(self, prompt, cwd, name, model, where, origin):
+    def start(self, prompt, cwd, name, model, where, origin, isolate=False, max_minutes=0, max_cost=0.0):
         if where == "bg":
             self.bg.start_bg(prompt, cwd, name, model, lambda ok, info: self.toast.emit(
                 f"Agente em segundo plano: {name} ({info})" if ok else f"Não consegui iniciar «{name}»: {info}", "", None))
         else:
-            self.mgr.add(prompt, cwd, model=model, title=("⏱ " if origin else "") + name, origin=origin)
+            self.mgr.add(prompt, cwd, model=model, title=("⏱ " if origin else "") + name, origin=origin, isolate=isolate, max_minutes=max_minutes, max_cost=max_cost)
 
     def edit_schedule(self, s):
         """Abre o formulario com os dados do agendamento; salvar atualiza o mesmo (nao cria outro)."""
@@ -209,11 +220,12 @@ class AgentsPanel(QWidget):
         self.f_when.setCurrentIndex(max(0, self.f_when.findData(s.kind))); self.f_time.setText(s.time)
         if s.date: self.f_date.setText(s.date)
         for j, b in enumerate(self.f_days): b.setChecked(j in s.days)
+        self.f_min.setText(str(s.max_minutes) if s.max_minutes else ""); self.f_usd.setText(f"{s.max_cost:g}" if s.max_cost else ""); self.f_iso.setChecked(s.isolate)
         self._when_changed(); self.f_err.hide()
         self.new_b.setText("✕  Cancelar edição")
 
     def run_schedule(self, s):
-        self.start(s.prompt, s.cwd, s.name, s.model, s.where, "agendado")
+        self.start(s.prompt, s.cwd, s.name, s.model, s.where, "agendado", s.isolate, s.max_minutes, s.max_cost)
         self.toast.emit(f"⏱ Rodando agendado: {s.name}", "", None)
 
     def quick_run(self):
@@ -284,6 +296,20 @@ class AgentsPanel(QWidget):
             self._empty("Nenhum agente rodando. Use o campo acima ou agende um novo.")
         if self.bg.error and not self.bg.sessions:
             self._empty("Não consegui listar os agentes do Claude: " + self.bg.error)
+        # --- caixa de revisao: terminou com mudancas que ninguem aprovou
+        review = sorted([t for t in self.mgr.tasks if t.pending_review], key=lambda t: -(t.finished or 0))
+        if review:
+            self._sect("PARA REVISAR", len(review))
+            for t in review:
+                nf, ad, de = t.stat; iso = bool(t.worktree) and os.path.isdir(t.worktree) and not t.merged
+                sub = f"{t.project} · {nf} arquivo{'s' if nf != 1 else ''} +{ad} −{de}" + (" · cópia isolada" if iso else "") + (f" · {t.note}" if t.note else "")
+                acts = [("Ver mudanças", lambda t=t: self.open_task.emit(t)),
+                        (("Mesclar no projeto…", lambda t=t: self.mgr.request_merge(t)) if iso else ("Commitar…", lambda t=t: self.mgr.request_commit(t))),
+                        ("Dispensar", lambda t=t: self.mgr.dismiss(t))] + ([("Descartar…", lambda t=t: self.mgr.request_discard(t))] if iso else [])
+                r = AgentRow("◆", "#d97757", t.title, sub, actions=acts, clickable=True); r.clicked.connect(lambda t=t: self.open_task.emit(t)); self.bl.addWidget(r)
+            if len(review) > 1:
+                b = QPushButton(f"Aprovar os {len(review)} (um a um, com confirmação)"); b.setObjectName("back"); b.setCursor(Qt.CursorShape.PointingHandCursor)
+                b.clicked.connect(lambda _=False, rv=list(review): self.approve_all(rv)); self.bl.addWidget(b, 0, Qt.AlignmentFlag.AlignLeft)
         # --- agendados
         self._sect("AGENDADOS", len(self.sched.items))
         for s in sorted(self.sched.items, key=lambda s: (not s.enabled, next_occurrence(s, now) or dt.datetime.max)):
@@ -297,7 +323,7 @@ class AgentsPanel(QWidget):
         if not self.sched.items:
             self._empty("Nada agendado. Em «＋ Novo agente ou agendamento», escolha quando rodar: uma vez, todo dia, dias úteis ou dias da semana.")
         # --- concluidos
-        done = sorted([t for t in self.mgr.tasks if t.status in ("done", "failed", "canceled")], key=lambda t: -(t.finished or 0))[:6]
+        done = sorted([t for t in self.mgr.tasks if t.status in ("done", "failed", "canceled") and not t.pending_review], key=lambda t: -(t.finished or 0))[:6]
         bgdone = [s for s in self.bg.sessions if s.get("state") == "done"][:4]
         if done or bgdone:
             self._sect("CONCLUÍDOS", len(done) + len(bgdone))
@@ -306,7 +332,8 @@ class AgentsPanel(QWidget):
                 price = f" · US$ {t.cost:.2f}" if t.cost >= 0.005 else ""
                 snip = " ".join(t.result.split())[:60]
                 nf, ad, de = t.stat
-                files = (f" · {nf} arquivo{'s' if nf != 1 else ''} +{ad} −{de}" + (" · commitado" if t.committed else "")) if nf else ""
+                files = (f" · {nf} arquivo{'s' if nf != 1 else ''} +{ad} −{de}" + (f" · mesclado em {t.merged}" if t.merged else " · commitado" if t.committed else " · dispensado" if t.reviewed else "")) if nf else ""
+                files += f" · {t.note}" if t.note else ""
                 sub = f"{t.project} · {mmss(t.elapsed)}{price}{files}" + (f" · {snip}" if snip and t.status == "done" and not nf else f" · {lb}" if t.status != "done" else "")
                 r = AgentRow(g, c, t.title, sub, actions=[("Ver resultado e continuar", lambda t=t: self.open_task.emit(t)), ("-", None), ("Remover", lambda t=t: self.remove_task(t))], clickable=True)
                 r.clicked.connect(lambda t=t: self.open_task.emit(t)); self.bl.addWidget(r)
@@ -319,6 +346,12 @@ class AgentsPanel(QWidget):
         self.bl.addStretch(); sb.setValue(pos)
 
     # ---------------- acoes
+    def approve_all(self, tasks: list):
+        """Pede a confirmacao de cada resultado, na ordem: nada e commitado nem mesclado sem o seu Sim."""
+        for t in tasks:
+            iso = bool(t.worktree) and os.path.isdir(t.worktree) and not t.merged
+            self.mgr.request_merge(t) if iso else self.mgr.request_commit(t)
+
     def show_log(self, sid: str):
         self.info.show(); self.info.setPlainText("Carregando o log…")
         self.bg.logs(sid, lambda text: self.info.setPlainText(text or "(sem saída ainda)"))

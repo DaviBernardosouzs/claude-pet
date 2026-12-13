@@ -155,12 +155,14 @@ class ChatWindow(QWidget):
         self.chg_note = QLabel(); self.chg_note.setObjectName("attsub"); self.chg_note.setWordWrap(True)
         self.chg_files = QVBoxLayout(); self.chg_files.setSpacing(0)
         self.chg_diff_b = QPushButton("Ver diff"); self.chg_copy_b = QPushButton("Copiar"); self.chg_commit_b = QPushButton("Commitar")
-        for b_ in (self.chg_diff_b, self.chg_copy_b, self.chg_commit_b):
+        self.chg_merge_b = QPushButton("Mesclar no projeto"); self.chg_drop_b = QPushButton("Descartar")
+        for b_ in (self.chg_diff_b, self.chg_copy_b, self.chg_commit_b, self.chg_merge_b, self.chg_drop_b):
             b_.setObjectName("act"); b_.setCursor(Qt.CursorShape.PointingHandCursor)
         self.chg_commit_b.setToolTip("Commita só os arquivos que o agente mudou, depois de você confirmar na caixa Sim/Não")
-        rowb = QHBoxLayout(); rowb.setSpacing(6); rowb.addWidget(self.chg_diff_b); rowb.addWidget(self.chg_copy_b); rowb.addWidget(self.chg_commit_b); rowb.addStretch()
+        rowb = QHBoxLayout(); rowb.setSpacing(6); rowb.addWidget(self.chg_diff_b); rowb.addWidget(self.chg_copy_b); rowb.addWidget(self.chg_commit_b); rowb.addWidget(self.chg_merge_b); rowb.addWidget(self.chg_drop_b); rowb.addStretch()
         cl.addWidget(self.chg_head); cl.addLayout(self.chg_files); cl.addWidget(self.chg_note); cl.addLayout(rowb)
         self.chg_diff_b.clicked.connect(lambda: self._chg_diff("")); self.chg_copy_b.clicked.connect(self._chg_copy); self.chg_commit_b.clicked.connect(self._chg_commit)
+        self.chg_merge_b.clicked.connect(lambda: self.chg_task and self.tasks.request_merge(self.chg_task)); self.chg_drop_b.clicked.connect(lambda: self.chg_task and self.tasks.request_discard(self.chg_task))
         wrap.addWidget(self.chg_box); wrap.addWidget(self.warn_box); wrap.addWidget(self.att_box); wrap.addLayout(chips); wrap.addWidget(box)
         lay.addWidget(self.composer_wrap)
         self._collapsed = False; self._big = False
@@ -467,22 +469,26 @@ class ChatWindow(QWidget):
             more = QLabel(f"… e mais {len(t.changes) - 7}"); more.setObjectName("attsub"); self.chg_files.addWidget(more)
         self.chg_note.setText("Outro agente mexeu nesta pasta ao mesmo tempo; a lista pode incluir mudanças dele." if t.overlap else "")
         self.chg_note.setVisible(bool(t.overlap))
-        done = bool(t.committed)
-        self.chg_commit_b.setText(f"Commitado ✓ {t.committed}" if done else "Commitar"); self.chg_commit_b.setEnabled(not done)
+        iso = bool(t.worktree) and os.path.isdir(t.worktree) and not t.merged
+        done = bool(t.committed) or bool(t.merged)
+        self.chg_commit_b.setText(f"Mesclado ✓ {t.merged}" if t.merged else f"Commitado ✓ {t.committed}" if done else "Commitar"); self.chg_commit_b.setEnabled(not done)
+        self.chg_commit_b.setVisible(not iso); self.chg_merge_b.setVisible(iso); self.chg_drop_b.setVisible(iso)
+        if iso:
+            self.chg_note.setText(f"Este agente trabalhou numa cópia isolada (branch {t.branch}), sem mexer no seu projeto. Mescle quando aprovar."); self.chg_note.setVisible(True)
         self.chg_box.show()
 
     def _chg_diff(self, path: str):
         t = self.chg_task
         if not t:
             return
-        text = gitutil.diff_text(t.cwd, t.before, t.after, path)
+        text = gitutil.diff_text(t.repo_cwd, t.before, t.after, path)
         back = f'<p style="font-family:Inter;font-size:12px"><a style="color:{render.ACCENT}" href="pet:back">← voltar ao resultado</a><span style="color:{render.MUTED}">&nbsp;&nbsp;Diff · {path or "todos os arquivos"}</span></p>'
         self.doc = back + render.diff_html(text); self.stack.setCurrentIndex(0); self._stick = False; self._render(); self.view.verticalScrollBar().setValue(0)
 
     def _chg_copy(self):
         t = self.chg_task
         if t:
-            QApplication.clipboard().setText(gitutil.diff_text(t.cwd, t.before, t.after)); self.toast.show_msg("Diff copiado", ms=1800)
+            QApplication.clipboard().setText(gitutil.diff_text(t.repo_cwd, t.before, t.after)); self.toast.show_msg("Diff copiado", ms=1800)
 
     def _chg_commit(self):
         if self.chg_task:

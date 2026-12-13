@@ -25,6 +25,9 @@ class Schedule:
     days: list = field(default_factory=list)      # 0=seg .. 6=dom (so para "weekly")
     where: str = "pet"            # pet (aprova pela caixa Sim/Nao) | bg (claude --bg)
     model: str = ""
+    max_minutes: int = 0
+    max_cost: float = 0.0
+    isolate: bool = False
     enabled: bool = True
     last_run: float = 0.0
     last_note: str = ""

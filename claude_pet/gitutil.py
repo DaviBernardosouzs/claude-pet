@@ -70,6 +70,34 @@ def diff_text(cwd: str, before: str, after: str, path: str = "", limit: int = 40
         return err.strip()
     return out if len(out) <= limit else out[:limit] + "\n… (diff cortado)"
 
+def current_branch(cwd: str) -> str:
+    rc, out, _ = git(cwd, "rev-parse", "--abbrev-ref", "HEAD")
+    return out.strip() if rc == 0 else ""
+
+def worktree_add(top: str, path: str, branch: str):
+    """Copia de trabalho isolada (nova branch a partir do HEAD) para um agente nao pisar nos outros. -> (ok, texto)"""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    rc, out, err = git(top, "worktree", "add", "-b", branch, path, "HEAD", timeout=60)
+    return rc == 0, (err or out).strip()[:300]
+
+def worktree_remove(top: str, path: str, branch: str):
+    git(top, "worktree", "remove", "--force", path, timeout=60)
+    git(top, "worktree", "prune")
+    git(top, "branch", "-D", branch)
+
+def uncommitted(cwd: str) -> list:
+    """Caminhos alterados e ainda nao commitados (inclui arquivos novos)."""
+    rc, out, _ = git(cwd, "status", "--porcelain", "-uall")
+    return [line[3:].strip().strip('"') for line in out.splitlines() if rc == 0 and len(line) > 3]
+
+def merge(top: str, branch: str, message: str):
+    """Mescla a branch do agente na branch atual. Se der conflito, desfaz tudo e nao deixa nada pela metade. -> (ok, texto)"""
+    rc, out, err = git(top, "merge", "--no-ff", "-m", message, branch, timeout=60)
+    if rc == 0:
+        return True, current_branch(top)
+    git(top, "merge", "--abort")
+    return False, ("conflito ao mesclar" if "CONFLICT" in out + err else (err or out).strip().splitlines()[-1] if (err or out).strip() else "falhou")[:300]
+
 def commit(cwd: str, paths: list, message: str):
     """Commita SO esses caminhos (o que o agente mudou), sem tocar no resto do que voce ja tinha alterado. -> (ok, texto)"""
     top = toplevel(cwd)
