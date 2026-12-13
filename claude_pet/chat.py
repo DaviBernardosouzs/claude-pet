@@ -220,7 +220,8 @@ class CustomizePanel(QScrollArea):
                            ("auto_minimize", "Minimizar o chat ao clicar fora"), ("shadow", "Sombra no chão"),
                            ("notify", "Notificar quando uma tarefa longa terminar ou eu precisar de você"),
                            ("night_sleep", "Dormir logo à noite (22h às 6h)"),
-                           ("affection", "Carinho: reage quando o mouse para em cima")):
+                           ("affection", "Carinho: reage quando o mouse para em cima"),
+                           ("ask_box", "Perguntar Sim ou Não no bichinho quando o Claude pedir permissão")):
             c = QCheckBox(label); c.setCursor(Qt.CursorShape.PointingHandCursor)
             c.toggled.connect(lambda v, k=key: self._set(k, bool(v))); self.chk[key] = c; lay.addWidget(c)
         row = QHBoxLayout(); lb = QLabel("Dormir depois de ficar parado"); lb.setObjectName("cardSub")

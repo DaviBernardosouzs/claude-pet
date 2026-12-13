@@ -4,7 +4,8 @@ import json, pathlib, shutil, sys
 SETTINGS = pathlib.Path.home() / ".claude" / "settings.json"
 HOOK = pathlib.Path(__file__).resolve().parent / "hook.py"
 EVENTS = ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "PreCompact",
-          "Notification", "Stop", "StopFailure", "SessionEnd"]
+          "PermissionRequest", "Notification", "Stop", "StopFailure", "SessionEnd"]
+TIMEOUTS = {"PermissionRequest": 70}        # espera o Sim/Nao (55 s) antes de devolver ao terminal
 MATCHERS = {"PostToolUse": "Bash"}      # PostToolUse so para Bash (testes); evita um processo por ferramenta
 MARK = "claude_pet/hook.py"
 
@@ -28,7 +29,7 @@ def install():
     hooks = d.setdefault("hooks", {})
     for ev in EVENTS:
         lst = [e for e in hooks.get(ev, []) if not _ours(e)]
-        entry = {"hooks": [{"type": "command", "command": _cmd(), "timeout": 2}]}
+        entry = {"hooks": [{"type": "command", "command": _cmd(), "timeout": TIMEOUTS.get(ev, 2)}]}
         if ev in MATCHERS:
             entry["matcher"] = MATCHERS[ev]
         lst.append(entry)

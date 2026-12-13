@@ -6,6 +6,7 @@ from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QWidget
 
 from . import sprites
 from .bridge import Bridge
+from .askbox import AskBox
 from .bubble import Bubble
 from .chat import ChatWindow, ClaudeRunner
 from .settings import Settings
@@ -45,6 +46,9 @@ class Pet(QWidget):
         self.bubble = Bubble()
         self.bridge = Bridge()
         self.bridge.event.connect(self.on_claude_event)
+        self.asks: list = []                       # perguntas na fila: (mensagem, handle)
+        self.askbox = AskBox(); self.askbox.answered.connect(self._ask_answered)
+        self.bridge.ask.connect(self._ask_in); self.bridge.ask_cancelled.connect(self._ask_gone)
         self.anim = sprites.get("greeting")
         self.anim_clock = QElapsedTimer(); self.anim_clock.start()
         self.mode = "greeting"        # greeting | idle | walk | follow | chat | sleep | drag
@@ -115,6 +119,8 @@ class Pet(QWidget):
             return
         self.last_activity.restart()
         ev, text = e.get("event", ""), e.get("text", "")
+        if self.askbox.isVisible() and ev in ("Notification", "PreToolUse", "UserPromptSubmit"):
+            return                                     # nao atropela a pergunta na tela
         if ev == "SessionStart":
             self.set_mode("claude", "greeting", 3500); self.bubble.say("Claude Code aberto" + (f" em {e['cwd']}" if e.get("cwd") else ""), 3500)
         elif ev == "UserPromptSubmit":
@@ -154,6 +160,43 @@ class Pet(QWidget):
                 self._notify("Claude terminou", (e.get("cwd") or "tarefa") + f" · {int(dur // 60)}min{int(dur % 60):02d}s")
         elif ev == "SessionEnd":
             self.set_mode("claude", "idle", 1500); self.bubble.say("Até mais", 1500)
+
+    # ---- caixa Sim/Nao quando o Claude pede permissao (hook PermissionRequest)
+    def _ask_in(self, msg: dict, handle):
+        if not self.settings.ask_box or not self.settings.react:
+            handle.answer(""); return                    # devolve ao terminal
+        self.asks.append((msg, handle))
+        if not self.askbox.isVisible():
+            self._ask_next()
+
+    def _ask_next(self):
+        if not self.asks:
+            self.set_mode("idle", "idle", 1000)
+            return
+        msg, _ = self.asks[0]
+        self.last_activity.restart(); self.bubble.hide()
+        self.set_mode("claude", "alert", 120000)
+        self.askbox.ask(msg.get("question", "Permitir?"), msg.get("detail", ""), bool(msg.get("danger")), msg.get("cwd", ""))
+        self.askbox.follow(self.geometry())
+        self._notify("Claude pergunta", msg.get("question", "Permitir?"))
+
+    def _ask_answered(self, decision: str):
+        if self.asks:
+            _, handle = self.asks.pop(0)
+            handle.answer(decision)
+            if decision == "allow":
+                self.set_mode("claude", "happy", 1800); self.bubble.say("Autorizado ✓", 1800)
+            elif decision == "deny":
+                self.set_mode("claude", "idle", 1800); self.bubble.say("Recusado", 1800)
+        QTimer.singleShot(250, self._ask_next if self.asks else (lambda: None))
+
+    def _ask_gone(self, id_: str):
+        """O hook desistiu (voce respondeu no terminal ou deu timeout): tira a pergunta da tela."""
+        was_first = bool(self.asks) and self.asks[0][1].id == id_
+        self.asks = [a for a in self.asks if a[1].id != id_]
+        if was_first:
+            self.askbox.tick.stop(); self.askbox.hide()
+            self._ask_next()
 
     def _notify(self, title: str, message: str):
         """Aviso na area de notificacoes, so se o chat do pet nao estiver na sua frente."""
@@ -242,6 +285,8 @@ class Pet(QWidget):
             if elapsed_mode > max(self.mode_until, 1):
                 self._pick_next()
         self._place_ground()
+        if self.askbox.isVisible():
+            self.askbox.follow(self.geometry())
         if self.chat.isVisible() and self.chat._collapsed:
             self.chat.dock(self.geometry())
         if self.bubble.isVisible():

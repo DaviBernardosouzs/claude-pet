@@ -45,7 +45,15 @@ unix de uso exclusivo seu (`$XDG_RUNTIME_DIR/claude-pet.sock`). Vai só o nome d
 | `SessionStart`/`SessionEnd` | cumprimenta / se despede |
 
 **Avisos que importam** vão também para a área de notificações do KDE quando a tarefa levou 30 s ou mais, quando o Claude
-precisa de você (permissão) e quando para com erro, só se o chat do pet não estiver na sua frente. O pet nunca aprova nada por você.
+precisa de você (permissão) e quando para com erro, só se o chat do pet não estiver na sua frente. 
+
+**Caixa Sim/Não:** quando o Claude Code pede permissão (hook `PermissionRequest`), o bichinho acende uma caixa com a
+pergunta resumida («Rodar os testes/build?», «Editar env.ts?», «Abrir docs.anthropic.com?»), o comando real embaixo, e os
+botões **Não** / **Sim**. O que o pet decide vale como se você tivesse respondido. Travas:
+- comandos perigosos (`rm -rf`, `sudo`, `curl | sh`, `git push --force`, `git reset --hard`, `drop table`…) e arquivos sensíveis
+  (`~/.ssh`, `/etc`, `~/.claude/settings`…) **não têm o botão Sim**: só dá para decidir no terminal;
+- sem resposta em 55 s, ou no `✕`, a pergunta volta para o terminal normal; responder no terminal fecha a caixa;
+- dá para desligar em Personalizar (`Perguntar Sim ou Não no bichinho…`).
 
 **Vida própria:** mouse parado em cima por um instante = carinho (olhos felizes e corações); entre 22h e 6h ele dorme depois
 de 30 s parado. Tudo isso liga e desliga na aba Personalizar.

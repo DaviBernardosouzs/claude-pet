@@ -1,11 +1,18 @@
 #!/usr/bin/env python3
 """Hook do Claude Code -> avisa o claude-pet por um socket unix local.
 
+Excecao unica a "nunca imprime": o evento PermissionRequest espera a resposta Sim/Nao do pet
+(ate ASK_TIMEOUT s) e entao imprime a decisao no formato do Claude Code; sem resposta, nao imprime nada
+e a pergunta segue normal no terminal.
+
 So biblioteca padrao e saida silenciosa: o stdout de alguns hooks entra no contexto do Claude,
 entao este script NUNCA imprime nada e sempre sai com 0, mesmo sem o pet rodando.
 Enviamos so o nome da ferramenta e um trecho curto (nome do arquivo ou comando), nunca conteudo.
 """
-import json, os, socket, sys
+import json, os, re, socket, sys
+from urllib.parse import urlparse
+
+ASK_TIMEOUT = 55.0
 
 def sock_path() -> str:
     return os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "claude-pet.sock")
@@ -38,6 +45,63 @@ TEST_WORDS = ("npm test", "npm run test", "pnpm test", "yarn test", "vitest", "j
 def is_test(tool: str, inp: dict) -> bool:
     return tool == "Bash" and any(w in str(inp.get("command", "")).lower() for w in TEST_WORDS)
 
+DANGER_CMD = re.compile(
+    r"(\brm\s+(-[a-zA-Z]*[rf][a-zA-Z]*\s)|\bsudo\b|\bmkfs|\bdd\s+if=|\bchmod\s+-R\s+7|\bchown\s+-R|:\(\)\s*\{|"
+    r"(curl|wget)[^|;]*\|\s*(ba)?sh|git\s+push[^;&|]*(--force|\s-f\b)|git\s+reset\s+--hard|git\s+clean\s+-[a-z]*f|"
+    r"drop\s+(database|table)|truncate\s+table|>\s*/dev/sd|\bshutdown\b|\breboot\b|\bkill\s+-9\s+1\b)", re.I)
+DANGER_PATH = ("/etc/", "/boot/", "/usr/", "/.ssh/", "/.gnupg/", "/.claude/settings", "/.aws/", "/.config/systemd")
+
+def ask_summary(tool: str, inp: dict):
+    """(pergunta curta, detalhe, perigoso)"""
+    base = lambda p: os.path.basename(str(p or "")) or str(p or "")
+    path = str(inp.get("file_path") or inp.get("notebook_path") or "")
+    danger = any(d in path for d in DANGER_PATH)
+    if tool == "Bash":
+        cmd = " ".join(str(inp.get("command", "")).split())
+        low = cmd.lower()
+        if re.match(r"git\s+push", low): q = "Enviar para o repositório (git push)?"
+        elif re.match(r"(npm|pnpm|yarn)\s+(i|install|add)\b|pip3?\s+install|uv\s+(add|pip)|apt|pacman|yay", low): q = "Instalar pacotes?"
+        elif re.match(r"rm\s", low): q = "Apagar arquivos?"
+        elif re.match(r"(npm|pnpm|yarn)\s+(run\s+)?(test|build|lint|typecheck)|pytest|vitest|jest", low): q = "Rodar os testes/build?"
+        elif re.match(r"git\s", low): q = "Rodar um comando git?"
+        elif re.match(r"(curl|wget)\b", low): q = "Baixar algo da internet?"
+        else: q = f"Rodar «{short(cmd, 34)}»?"
+        return q, short(cmd, 110), bool(DANGER_CMD.search(cmd))
+    if tool in ("Edit", "MultiEdit", "NotebookEdit"): return f"Editar {short(base(path), 36)}?", short(path, 90), danger
+    if tool == "Write": return f"Criar ou sobrescrever {short(base(path), 28)}?", short(path, 90), danger
+    if tool == "Read": return f"Ler {short(base(path), 36)}?", short(path, 90), danger
+    if tool == "WebFetch":
+        host = urlparse(str(inp.get("url", ""))).netloc or str(inp.get("url", ""))
+        return f"Abrir {short(host, 34)}?", short(str(inp.get("url", "")), 100), False
+    if tool == "WebSearch": return "Pesquisar na web?", short(str(inp.get("query", "")), 100), False
+    if tool in ("Task", "Agent"): return "Chamar um ajudante?", short(str(inp.get("description", "")), 100), False
+    if tool.startswith("mcp__"):
+        _, srv, *rest = tool.split("__"); return f"Usar {srv}: {'__'.join(rest)}?", "", False
+    return f"Permitir {short(tool, 30)}?", "", False
+
+def ask_pet(msg: dict) -> str:
+    """Envia a pergunta ao pet e espera 'allow' | 'deny' | '' (sem resposta = decidir no terminal)."""
+    try:
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.settimeout(0.5); s.connect(sock_path()); s.settimeout(ASK_TIMEOUT)
+        s.sendall((json.dumps(msg, ensure_ascii=False) + "\n").encode())
+        buf = b""
+        while b"\n" not in buf:
+            chunk = s.recv(4096)
+            if not chunk: break
+            buf += chunk
+        s.close()
+        return json.loads(buf.decode().splitlines()[0]).get("decision", "")
+    except Exception:
+        return ""
+
+def ask_enabled() -> bool:
+    try:
+        cfg = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "claude-pet", "settings.json")
+        return bool(json.load(open(cfg)).get("ask_box", True))
+    except Exception:
+        return True
+
 def main():
     if os.environ.get("CLAUDE_PET_CHILD"):
         return  # o proprio chat do pet nao deve disparar o pet
@@ -69,6 +133,16 @@ def main():
         msg["tool"] = tool
         msg["text"] = describe(tool, d.get("tool_input") or {})
         msg["test"] = True
+    elif ev == "PermissionRequest":
+        if not ask_enabled():
+            return
+        q, detail, danger = ask_summary(d.get("tool_name", ""), d.get("tool_input") or {})
+        msg.update({"ask": True, "id": str(os.getpid()), "question": q, "detail": detail, "danger": danger})
+        decision = ask_pet(msg)
+        if decision in ("allow", "deny"):
+            dec = {"behavior": "allow"} if decision == "allow" else {"behavior": "deny", "message": "Recusado pelo claude-pet"}
+            print(json.dumps({"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": dec}}))
+        return
     elif ev == "PreCompact":
         msg["text"] = str(d.get("trigger", ""))
     elif ev == "StopFailure":
