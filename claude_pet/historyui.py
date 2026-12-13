@@ -53,6 +53,7 @@ class HistoryPanel(QWidget):
 
     def __init__(self, settings: Settings, mgr: TaskManager, cwd_provider):
         super().__init__()
+        self.settings = settings
         self.projects: list = []
         self.mem_filter = None
         self.tasks_panel = AgentsPanel(mgr, cwd_provider)
@@ -92,6 +93,7 @@ class HistoryPanel(QWidget):
         self.d_mem.clicked.connect(self._project_memory)
         self.d_term.clicked.connect(lambda: self.open_terminal.emit(self.current))
         lay.addWidget(self.search); lay.addLayout(tabs); lay.addWidget(self.back_b); lay.addWidget(self.detail); lay.addWidget(self.list, 1); lay.addWidget(self.tasks_panel, 1); lay.addWidget(self.plugins_panel, 1); lay.addWidget(self.mcp_panel, 1); lay.addWidget(self.economy_panel, 1)
+        self.list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu); self.list.customContextMenuRequested.connect(self._context)
         self.search.textChanged.connect(self.populate); self.list.itemClicked.connect(self._clicked); self.list.itemActivated.connect(self._clicked)
         self.search.installEventFilter(self); self.search.returnPressed.connect(self._first_item)
 
@@ -146,6 +148,13 @@ class HistoryPanel(QWidget):
     def _session_rows(self, rows, with_project: bool):
         """rows = [(projeto, sessao)] ordenadas da mais nova para a mais antiga; abre um grupo a cada mudanca de periodo."""
         label, n = None, 0
+        pins = [(pr, sess) for pr, sess in rows if sess.id in self.settings.pinned]
+        if pins:
+            self._head("FIXADAS")
+            for pr, sess in sorted(pins, key=lambda t: self.settings.pinned.index(t[1].id)):
+                sub = f"{pr.name} · {history.ago(sess.mtime)}" if with_project else history.ago(sess.mtime)
+                it = QListWidgetItem(f"📌 {sess.title[:68]}\n{sub}"); it.setData(Qt.ItemDataRole.UserRole, ("session", pr, sess)); self.list.addItem(it)
+            rows = [(pr, sess) for pr, sess in rows if sess.id not in self.settings.pinned]
         for pr, sess in rows:
             b = _bucket(sess.mtime)
             if b != label:
@@ -208,6 +217,41 @@ class HistoryPanel(QWidget):
                     it = QListWidgetItem(title); it.setData(Qt.ItemDataRole.UserRole, ("memory", title, path)); self.list.addItem(it)
         if self.list.count() == 0:
             e = QListWidgetItem("Nada encontrado."); e.setFlags(Qt.ItemFlag.NoItemFlags); self.list.addItem(e)
+
+    def _context(self, pos):
+        it = self.list.itemAt(pos); d = it.data(Qt.ItemDataRole.UserRole) if it else None
+        if not d or d[0] != "session":
+            return
+        pr, sess = d[1], d[2]
+        pinned = sess.id in self.settings.pinned
+        m = menu(self)
+        m.addAction("Abrir").triggered.connect(lambda: self.open_session.emit(pr, sess))
+        m.addAction("Renomear…").triggered.connect(lambda: self._rename(sess))
+        m.addAction("Desafixar" if pinned else "Fixar no topo").triggered.connect(lambda: self._pin(sess, not pinned))
+        m.addSeparator()
+        m.addAction("Mover para a lixeira…").triggered.connect(lambda: self._trash(sess))
+        m.exec(self.list.viewport().mapToGlobal(pos))
+
+    def _rename(self, sess):
+        from PySide6.QtWidgets import QInputDialog
+        text, ok = QInputDialog.getText(self, "Renomear conversa", "Novo nome:", text=sess.title)
+        if ok and text.strip() and history.rename_session(sess.path, text):
+            self.reload()
+
+    def _pin(self, sess, on: bool):
+        cur = [i for i in self.settings.pinned if i != sess.id]
+        self.settings.pinned = ([sess.id] + cur) if on else cur
+        self.settings.save(); self.populate()
+
+    def _trash(self, sess):
+        from PySide6.QtCore import QFile
+        from PySide6.QtWidgets import QMessageBox
+        if QMessageBox.question(self, "Mover para a lixeira", f"Mover a conversa «{sess.title[:60]}» para a lixeira?\n\nEla some do histórico do Claude, mas dá para restaurar pela lixeira do sistema.") != QMessageBox.StandardButton.Yes:
+            return
+        if QFile.moveToTrash(str(sess.path)):
+            self.settings.pinned = [i for i in self.settings.pinned if i != sess.id]; self.settings.save(); self.reload()
+        else:
+            QMessageBox.warning(self, "Lixeira", "Não consegui mover para a lixeira. A conversa continua no lugar.")
 
     def _clicked(self, it):
         d = it.data(Qt.ItemDataRole.UserRole)

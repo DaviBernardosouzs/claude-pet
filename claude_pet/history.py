@@ -58,6 +58,45 @@ def _scan(path: pathlib.Path):
         pass
     return cwd, title
 
+def custom_title(path: pathlib.Path) -> str:
+    """Nome dado pelo /rename (do Claude Code ou do pet): a ultima linha custom-title, no fim do arquivo."""
+    try:
+        size = path.stat().st_size
+        with open(path, "rb") as f:
+            f.seek(max(0, size - 262144)); tail = f.read().decode("utf-8", "replace")
+    except OSError:
+        return ""
+    title = ""
+    for line in tail.splitlines():
+        if '"custom-title"' in line:
+            try:
+                d = json.loads(line)
+            except ValueError:
+                continue
+            if d.get("type") == "custom-title" and d.get("customTitle"):
+                title = str(d["customTitle"])
+    return title
+
+def rename_session(path: pathlib.Path, new_title: str) -> bool:
+    """Grava o nome na propria sessao, igual ao /rename: uma linha no fim do arquivo (o Claude Code tambem a le)."""
+    new_title = " ".join(new_title.split())[:120]
+    if not new_title or not path.is_file():
+        return False
+    line = json.dumps({"type": "custom-title", "customTitle": new_title, "sessionId": path.stem}, ensure_ascii=False, separators=(",", ":"))
+    try:
+        with open(path, "ab") as f:
+            f.write(("" if _ends_with_newline(path) else "\n").encode() + line.encode("utf-8") + b"\n")
+        return True
+    except OSError:
+        return False
+
+def _ends_with_newline(path: pathlib.Path) -> bool:
+    try:
+        with open(path, "rb") as f:
+            f.seek(-1, 2); return f.read(1) == b"\n"
+    except OSError:
+        return True
+
 def _memory_title(p: pathlib.Path) -> str:
     try:
         head = p.read_text(encoding="utf-8", errors="replace")[:600]
@@ -82,6 +121,7 @@ def projects() -> list:
         for f in files[:40]:
             c, title = _scan(f)
             cwd = cwd or c
+            title = custom_title(f) or title
             if title:
                 sess.append(Session(f.stem, f, title, f.stat().st_mtime))
         if not cwd:

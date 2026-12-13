@@ -101,6 +101,7 @@ class AgentsPanel(QWidget):
 
     # ---------------- formulario
     def build_form(self):
+        self.editing = None            # Schedule em edicao (None = criando um novo)
         f = self.form = QFrame(); f.setObjectName("attach")
         l = QVBoxLayout(f); l.setContentsMargins(12, 10, 12, 12); l.setSpacing(8)
         lab = lambda t: (lambda x: (x.setObjectName("cardSub"), x)[1])(QLabel(t))
@@ -137,7 +138,7 @@ class AgentsPanel(QWidget):
     def _when_changed(self, *_):
         k = self.f_when.currentData()
         self.f_time.setVisible(k != "now"); self.f_date.setVisible(k == "once"); self.days_w.setVisible(k == "weekly")
-        self.f_go.setText("Rodar agora" if k == "now" else "Agendar")
+        self.f_go.setText("Rodar agora" if k == "now" else "Salvar alterações" if self.editing else "Agendar")
 
     def toggle_form(self):
         self.form_open = not self.form_open
@@ -146,6 +147,8 @@ class AgentsPanel(QWidget):
         self.new_b.setText("✕  Fechar" if self.form_open else "＋  Novo agente ou agendamento")
         if self.form_open:
             self.f_err.hide(); self.f_prompt.setFocus()
+        else:
+            self.editing = None; self._when_changed()
 
     def submit_form(self):
         prompt = self.f_prompt.toPlainText().strip(); k = self.f_when.currentData(); where = self.f_where.currentData()
@@ -158,11 +161,20 @@ class AgentsPanel(QWidget):
                 if dt.datetime.fromisoformat(f"{self.f_date.text().strip()} {self.f_time.text().strip()}") <= dt.datetime.now(): err = "Essa data e hora já passaram. Escolha um horário futuro."
             except ValueError: err = "Use a data no formato AAAA-MM-DD, por exemplo 2026-12-20."
         elif k == "weekly" and not any(b.isChecked() for b in self.f_days): err = "Marque pelo menos um dia da semana."
+        if not err and self.editing and k == "now": err = "Para editar um agendamento, escolha quando ele roda (todo dia, uma vez…)."
         if not err and where == "bg" and not is_trusted(cwd):
             err = "O modo em segundo plano só roda na pasta (ou raiz do repositório) que você já aceitou como confiável no Claude. Abra o Claude nela uma vez, ou use «No pet»."
         if err:
             self.f_err.setText(err); self.f_err.show(); return
         name = self.f_name.text().strip() or " ".join(prompt.split())[:40]
+        if self.editing:
+            s = self.editing
+            s.name, s.prompt, s.cwd, s.project, s.kind, s.time = name, prompt, cwd, os.path.basename(cwd.rstrip("/")) or cwd, k, self.f_time.text().strip()
+            s.date = self.f_date.text().strip() if k == "once" else ""; s.days = [i for i, b in enumerate(self.f_days) if b.isChecked()]; s.where, s.model = where, model
+            self.sched.save(); self.sched.changed.emit()
+            n = next_occurrence(s, dt.datetime.now())
+            self.toast.emit(f"Agendamento atualizado: {name}" + (f" · próxima: {when_text(n, dt.datetime.now())}" if n else ""), "", None)
+            self.f_prompt.clear(); self.f_name.clear(); self.toggle_form(); return
         if k == "now":
             self.start(prompt, cwd, name, model, where, "")
             if where != "bg":
@@ -182,6 +194,23 @@ class AgentsPanel(QWidget):
                 f"Agente em segundo plano: {name} ({info})" if ok else f"Não consegui iniciar «{name}»: {info}", "", None))
         else:
             self.mgr.add(prompt, cwd, model=model, title=("⏱ " if origin else "") + name, origin=origin)
+
+    def edit_schedule(self, s):
+        """Abre o formulario com os dados do agendamento; salvar atualiza o mesmo (nao cria outro)."""
+        if not self.form_open:
+            self.toggle_form()
+        self.editing = s
+        self.f_name.setText(s.name); self.f_prompt.setPlainText(s.prompt)
+        i = self.f_proj.findData(s.cwd)
+        if i < 0:
+            self.f_proj.addItem(s.project or s.cwd, s.cwd); i = self.f_proj.count() - 1
+        self.f_proj.setCurrentIndex(i)
+        self.f_model.setCurrentIndex(max(0, self.f_model.findData(s.model))); self.f_where.setCurrentIndex(max(0, self.f_where.findData(s.where)))
+        self.f_when.setCurrentIndex(max(0, self.f_when.findData(s.kind))); self.f_time.setText(s.time)
+        if s.date: self.f_date.setText(s.date)
+        for j, b in enumerate(self.f_days): b.setChecked(j in s.days)
+        self._when_changed(); self.f_err.hide()
+        self.new_b.setText("✕  Cancelar edição")
 
     def run_schedule(self, s):
         self.start(s.prompt, s.cwd, s.name, s.model, s.where, "agendado")
@@ -263,7 +292,7 @@ class AgentsPanel(QWidget):
             sub = f"{nxt} · {describe(s)} · {s.project} · {'no pet' if s.where == 'pet' else 'segundo plano'}"
             r = AgentRow("⏱" if s.enabled else "⏸", "#d97757" if s.enabled else "#9c9a92", s.name, sub, dim=not s.enabled,
                          switch=(s.enabled, lambda v, sid=s.id: self.sched.set_enabled(sid, v)),
-                         actions=[("Rodar agora", lambda s=s: self.run_schedule(s)), ("-", None), ("Excluir", lambda s=s: self.delete_schedule(s))])
+                         actions=[("Rodar agora", lambda s=s: self.run_schedule(s)), ("Editar", lambda s=s: self.edit_schedule(s)), ("-", None), ("Excluir", lambda s=s: self.delete_schedule(s))])
             self.bl.addWidget(r)
         if not self.sched.items:
             self._empty("Nada agendado. Em «＋ Novo agente ou agendamento», escolha quando rodar: uma vez, todo dia, dias úteis ou dias da semana.")

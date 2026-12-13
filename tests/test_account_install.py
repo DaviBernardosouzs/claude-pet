@@ -137,3 +137,14 @@ def test_rtk_state_and_commands(tmp_path, monkeypatch):
     monkeypatch.setattr(rtk.shutil, "which", lambda n: None)
     assert rtk.install_steps()[0].startswith("curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk") and rtk.install_steps()[-1] == "rtk init -g"
     cmd = rtk.terminal_command(["a", "b"]); assert cmd[:2] == ["bash", "-lc"] and cmd[2].startswith("a && b;")
+
+def test_rename_session_is_read_back_and_keeps_file_valid(tmp_path):
+    import json
+    from claude_pet import history
+    f = tmp_path / "abc.jsonl"
+    f.write_text(json.dumps({"type": "user", "cwd": "/x", "message": {"role": "user", "content": "primeira pergunta"}}) + "\n" + '{"type":"assistant"}', encoding="utf-8")   # sem \n final
+    assert history.custom_title(f) == "" and history.rename_session(f, "  Meu   plano  ")
+    assert history.custom_title(f) == "Meu plano"
+    assert all(json.loads(l) for l in f.read_text(encoding="utf-8").splitlines() if l)               # continua JSON Lines valido
+    assert history.rename_session(f, "Outro"); assert history.custom_title(f) == "Outro"            # vale o ultimo
+    assert not history.rename_session(f, "   ") and not history.rename_session(tmp_path / "nao.jsonl", "x")
