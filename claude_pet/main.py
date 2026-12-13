@@ -23,7 +23,7 @@ def version() -> str:
 
 def _qt():
     # Wayland nao deixa o app posicionar a propria janela; XWayland deixa.
-    if os.environ.get("XDG_SESSION_TYPE") == "wayland":
+    if sys.platform.startswith("linux") and os.environ.get("XDG_SESSION_TYPE") == "wayland":
         os.environ.setdefault("QT_QPA_PLATFORM", "xcb")
     from PySide6.QtWidgets import QApplication
     app = QApplication(sys.argv)

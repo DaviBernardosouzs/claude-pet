@@ -3,8 +3,7 @@ import json, os
 from PySide6.QtCore import QObject, Signal
 from PySide6.QtNetwork import QLocalServer
 
-def sock_path() -> str:
-    return os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "claude-pet.sock")
+from .plat import sock_path
 
 class AskHandle:
     """Conexao aberta de um hook que espera resposta."""

@@ -82,3 +82,30 @@ def test_make_visible_flips_entrypoint_in_place(tmp_path):
     assert f.stat().st_size == size and make_visible("abc", str(tmp_path)) == 0
     assert all(json.loads(l)["entrypoint"] == "cli" for l in f.read_text().splitlines())
     assert make_visible("../x", str(tmp_path)) == 0 and make_visible("", str(tmp_path)) == 0
+
+def test_platform_pieces_are_well_formed(tmp_path, monkeypatch):
+    import plistlib
+    from claude_pet import system, term
+    agent = plistlib.loads(system.launch_agent_plist())
+    assert agent["Label"] == "com.claude-pet" and agent["RunAtLoad"] is True and agent["ProgramArguments"]
+    files = system.app_bundle_files()
+    assert plistlib.loads(files["Contents/Info.plist"])["LSUIElement"] is True and files["Contents/MacOS/claude-pet"].startswith(b"#!/bin/bash")
+    ps = system.shortcut_script(tmp_path / "O'Brien" / "x.lnk")
+    assert "CreateShortcut" in ps and "O''Brien" in ps                                   # aspas simples escapadas para o PowerShell
+    m = term.mac_script(["claude", "--resume", "a b"], "/tmp/my dir")
+    assert m[:2] == ["-e", 'tell application "Terminal"'] and "cd '/tmp/my dir' && claude --resume 'a b'" in " ".join(m)
+    assert term.windows_command(r"C:\wt.exe", ["claude"], "C:/x") == [r"C:\wt.exe", "-d", "C:/x", "claude"]
+    assert term.windows_command("cmd.exe", ["claude", "-r"])[:5] == ["cmd.exe", "/c", "start", "", "cmd"]
+
+def test_hook_command_is_quoted_only_when_needed(monkeypatch):
+    from claude_pet import install
+    monkeypatch.setattr(install.sys, "executable", "/opt/my python/bin/python")
+    assert install._cmd().startswith('"/opt/my python/bin/python" "')
+    monkeypatch.setattr(install.sys, "executable", "/usr/bin/python3")
+    assert install._cmd().startswith("/usr/bin/python3 ") and '"' not in install._cmd()
+
+def test_install_hooks_works_without_dot_claude_folder(tmp_path, monkeypatch):
+    from claude_pet import install
+    monkeypatch.setattr(install, "SETTINGS", tmp_path / "novo" / ".claude" / "settings.json")
+    install.install(); assert install.hooks_installed()
+    install.uninstall(); assert not install.hooks_installed()

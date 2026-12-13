@@ -14,8 +14,32 @@ from urllib.parse import urlparse
 
 ASK_TIMEOUT = 55.0
 
+IS_WIN = sys.platform.startswith("win")
+
 def sock_path() -> str:
-    return os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "claude-pet.sock")
+    """Mesmo endereco do pet (ver plat.py; copiado aqui porque o hook roda sozinho, so com a biblioteca padrao)."""
+    if IS_WIN:
+        return r"\\.\pipe\claude-pet"
+    base = os.environ.get("XDG_RUNTIME_DIR") or __import__("tempfile").gettempdir()
+    return os.path.join(base, "claude-pet.sock" if os.environ.get("XDG_RUNTIME_DIR") else f"claude-pet-{os.getuid()}.sock")
+
+class Pipe:
+    """Pipe nomeado do Windows com a mesma interface minima de um socket."""
+    def __init__(self, path):
+        self.f = open(path, "r+b", buffering=0)
+    def settimeout(self, _): pass
+    def connect(self, _): pass
+    def sendall(self, b): self.f.write(b)
+    def recv(self, n): return self.f.read(n) or b""
+    def close(self): self.f.close()
+
+def connect(timeout: float):
+    """-> objeto com sendall/recv/close ligado ao pet (levanta OSError se o pet nao esta aberto)."""
+    if IS_WIN:
+        return Pipe(sock_path())
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(0.5); s.connect(sock_path()); s.settimeout(timeout)
+    return s
 
 def short(s: str, n: int = 38) -> str:
     s = " ".join(str(s).split())
@@ -90,8 +114,7 @@ def ask_summary(tool: str, inp: dict):
 def ask_pet(msg: dict) -> str:
     """Envia a pergunta ao pet e espera 'allow' | 'deny' | '' (sem resposta = decidir no terminal)."""
     try:
-        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        s.settimeout(0.5); s.connect(sock_path()); s.settimeout(ASK_TIMEOUT)
+        s = connect(ASK_TIMEOUT)
         s.sendall((json.dumps(msg, ensure_ascii=False) + "\n").encode())
         buf = b""
         while b"\n" not in buf:
@@ -156,9 +179,7 @@ def main():
     elif ev == "StopFailure":
         msg["text"] = short(str(d.get("error") or d.get("message") or "falha da API"), 60)
     try:
-        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        s.settimeout(0.3)
-        s.connect(sock_path())
+        s = connect(0.3)
         s.sendall((json.dumps(msg, ensure_ascii=False) + "\n").encode())
         s.close()
     except Exception:

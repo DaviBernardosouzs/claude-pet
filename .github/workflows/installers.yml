@@ -1,0 +1,47 @@
+name: installers
+on: [push, workflow_dispatch]
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Testes
+        shell: bash
+        env: { QT_QPA_PLATFORM: offscreen }
+        run: |
+          python -m pip install -e . pytest
+          python -m pytest -q tests
+      - name: Instalador (Linux/macOS)
+        if: runner.os != 'Windows'
+        run: |
+          f=installers/install-linux.sh; [ "$RUNNER_OS" = macOS ] && f=installers/install-macos.command
+          CI=1 ./$f --yes --no-claude --no-launch
+      - name: Instalador (Windows)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: .\installers\install-windows.ps1 -Yes -NoClaude -NoLaunch
+      - name: Conferir a instalação
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json, pathlib, sys
+          d = json.loads((pathlib.Path.home() / ".claude" / "settings.json").read_text())
+          assert len(d["hooks"]) == 11, d["hooks"].keys()
+          print("hooks ok:", d["hooks"]["Stop"][0]["hooks"][0]["command"])
+          sys.path.insert(0, ".")
+          from claude_pet import system
+          assert system.autostart_file().exists(), system.autostart_file()
+          assert system.menu_file().exists(), system.menu_file()
+          print("autostart:", system.autostart_file(), "| menu:", system.menu_file())
+          PY
+      - name: Desinstalar
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then PET="$LOCALAPPDATA/claude-pet/venv/Scripts/claude-pet.exe"; elif [ "$RUNNER_OS" = macOS ]; then PET="$HOME/Library/Application Support/claude-pet/venv/bin/claude-pet"; else PET="$HOME/.local/share/claude-pet/venv/bin/claude-pet"; fi
+          "$PET" uninstall && "$PET" status

@@ -13,12 +13,14 @@ MARK = "claude_pet/hook.py"
 
 def _cmd() -> str:
     """Usa o proprio Python do pet (o hook so usa a biblioteca padrao): funciona em venv, pipx e uv tool."""
-    return f"{sys.executable} {HOOK}"
+    py, hook = pathlib.Path(sys.executable).as_posix(), pathlib.Path(HOOK).as_posix()          # barras normais: valem no bash e no Windows
+    return f'"{py}" "{hook}"' if " " in py + hook else f"{py} {hook}"
 
 def _load():
     return json.loads(SETTINGS.read_text()) if SETTINGS.exists() else {}
 
 def _save(d):
+    SETTINGS.parent.mkdir(parents=True, exist_ok=True)           # quem ainda nao abriu o Claude Code nao tem ~/.claude
     SETTINGS.write_text(json.dumps(d, indent=2, ensure_ascii=False) + "\n")
 
 def _ours(entry) -> bool:
@@ -99,7 +101,8 @@ def doctor():
     from .computer import available as pc_available
     pc_ok, pc_why = pc_available()
     print(f"{ok(pc_ok)} Controle do PC (opcional, botão «🖱 PC» no chat)" + ("" if pc_ok else f"    -> {pc_why}"))
-    sess = os.environ.get("XDG_SESSION_TYPE", "?")
+    from . import plat
+    sess = plat.name() if not plat.IS_LINUX else os.environ.get("XDG_SESSION_TYPE", "?")
     print(f"  sessão gráfica: {sess}" + (" (o pet roda via XWayland)" if sess == "wayland" else ""))
     from .term import find_terminal
     print(f"{ok(bool(find_terminal()))} Terminal encontrado para «abrir no terminal»" + (f": {find_terminal()[0]}" if find_terminal() else ""))

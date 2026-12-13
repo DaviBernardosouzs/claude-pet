@@ -1,13 +1,15 @@
 """Conta do Claude Code: o pet nao guarda senha nem token. Quem faz o login e o proprio `claude`; aqui so se consulta o estado."""
-import json, shutil, subprocess
+import json, shutil, subprocess, sys
 from dataclasses import dataclass
 
 from .term import open_in_terminal
 
-INSTALL_HELP = [
-    ("Instalador oficial (Linux e macOS)", "curl -fsSL https://claude.ai/install.sh | bash"),
-    ("Ou com npm", "npm install -g @anthropic-ai/claude-code"),
-]
+if sys.platform.startswith("win"):
+    INSTALL_HELP = [("Instalador oficial (PowerShell)", "irm https://claude.ai/install.ps1 | iex"),
+                    ("Ou com npm", "npm install -g @anthropic-ai/claude-code")]
+else:
+    INSTALL_HELP = [("Instalador oficial (Linux e macOS)", "curl -fsSL https://claude.ai/install.sh | bash"),
+                    ("Ou com npm", "npm install -g @anthropic-ai/claude-code")]
 
 @dataclass
 class Account:

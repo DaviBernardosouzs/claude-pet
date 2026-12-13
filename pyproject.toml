@@ -11,6 +11,9 @@ dependencies = [
 [project.scripts]
 claude-pet = "claude_pet.main:main"
 
+[project.gui-scripts]
+claude-pet-gui = "claude_pet.main:main"          # Windows: abre sem janela de console
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
