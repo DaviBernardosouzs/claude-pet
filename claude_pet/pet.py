@@ -55,6 +55,9 @@ class Pet(QWidget):
         self.askbox = AskBox(); self.askbox.answered.connect(self._ask_answered)
         self.bridge.ask.connect(self._ask_in); self.bridge.ask_cancelled.connect(self._ask_gone)
         self.runner.permission.connect(self._ask_in_chat); self.runner.permission_gone.connect(self._ask_gone)
+        self.tasks = self.chat.tasks; self._task_mode = False
+        self.tasks.permission.connect(self._ask_in_chat); self.tasks.permission_gone.connect(self._ask_gone)
+        self.tasks.changed.connect(self._tasks_changed); self.tasks.done.connect(self._task_done)
         self.anim = sprites.get("greeting")
         self.anim_clock = QElapsedTimer(); self.anim_clock.start()
         self.mode = "greeting"        # greeting | idle | walk | follow | chat | sleep | drag
@@ -83,6 +86,7 @@ class Pet(QWidget):
         self.tray.setToolTip("Claude Pet")
         m = QMenu()
         m.addAction("Mostrar / esconder bichinho").triggered.connect(self.toggle_visible)
+        m.addAction("Nova tarefa em segundo plano…").triggered.connect(self.new_task)
         m.addAction("Perguntar sobre o que copiei").triggered.connect(self.ask_clipboard)
         m.addAction("Abrir chat").triggered.connect(self.toggle_chat)
         m.addSeparator()
@@ -175,6 +179,36 @@ class Pet(QWidget):
         self.asks.append((msg, handle))
         if not self.askbox.isVisible():
             self._ask_next()
+
+    # ---- tarefas em segundo plano
+    def _tasks_changed(self):
+        n = len(self.tasks.running)
+        if n and not self.askbox.isVisible() and self.mode in ("idle", "walk", "greeting", "follow", "sleep", "claude") and not self.runner.busy:
+            self._task_mode = True
+            self.set_mode("claude", "typing", 3_600_000)
+            self.bubble.say(f"⏳ {n} tarefa{'s' if n != 1 else ''} em andamento")
+        elif not n and self._task_mode:
+            self._task_mode = False
+            if self.mode == "claude" and not self.bubble.hide_timer.isActive():
+                self.bubble.hide(); self.set_mode("idle", "idle", 800)
+
+    def _task_done(self, t):
+        ok = t.status == "done"
+        if self.mode not in ("drag", "fall") and not self.askbox.isVisible():
+            self.set_mode("claude", "done" if ok else "error", 4500)
+            title = t.title if len(t.title) < 34 else t.title[:33] + "…"
+            self.bubble.say(("✓ Tarefa pronta: " if ok else "✕ Tarefa falhou: ") + title, 6000)
+        self._notify("Tarefa pronta" if ok else "Tarefa falhou", f"{t.project} · {int(t.elapsed // 60)}min{int(t.elapsed % 60):02d}s · {t.title[:60]}")
+
+    def new_task(self):
+        """Menu/bandeja: abre o chat direto na aba Tarefas."""
+        if not self.chat.isVisible():
+            self.chat.show_near(self.x_center() - 220, self.y())
+        elif self.chat._collapsed:
+            self.chat.toggle_minimize()
+        if self.chat.stack.currentIndex() != 1:
+            self.chat.toggle_history()
+        self.chat.history.set_mode("tasks"); self.chat.history.tasks_panel.input.setFocus()
 
     def _ask_in_chat(self, msg: dict, handle):
         """Pedido de permissao do Claude que o chat do pet esta rodando: sempre mostra a caixa (nao ha terminal)."""
@@ -408,6 +442,7 @@ class Pet(QWidget):
         a = QAction("Me seguir", m, checkable=True, checked=self.follow)
         a.toggled.connect(self._set_follow)
         m.addAction(a)
+        m.addAction("Nova tarefa em segundo plano…").triggered.connect(self.new_task)
         m.addAction("Perguntar sobre o que copiei").triggered.connect(self.ask_clipboard)
         m.addAction("Abrir chat").triggered.connect(self.toggle_chat)
         m.addAction("Abrir no terminal").triggered.connect(self.open_terminal)

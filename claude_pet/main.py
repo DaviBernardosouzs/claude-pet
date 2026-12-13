@@ -14,7 +14,7 @@ def main():
     app.setQuitOnLastWindowClosed(False)
     pet = Pet(cwd=os.environ.get("CLAUDE_PET_CWD") or os.path.expanduser("~"))   # como o claude normal: parte da sua pasta pessoal
     pet.show()
-    app.aboutToQuit.connect(pet.runner.stop)      # nao deixa um claude orfao rodando
+    app.aboutToQuit.connect(pet.runner.stop); app.aboutToQuit.connect(pet.tasks.shutdown)      # nao deixa um claude orfao rodando
     sys.exit(app.exec())
 
 if __name__ == "__main__":

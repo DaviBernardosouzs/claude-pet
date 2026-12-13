@@ -9,6 +9,17 @@ uv run claude-pet
 ```
 No Wayland (KDE) roda via XWayland (`QT_QPA_PLATFORM=xcb`) para poder se posicionar livremente.
 
+## Tarefas: delegue e volte quando estiver pronto
+No chat, `☰` > **Tarefas** (ou botão direito no bichinho > *Nova tarefa em segundo plano…*, ou **Ctrl+Enter** na caixa de texto):
+escreva o que quer ou escolha um modelo pronto, escolha o projeto e **Rodar**. Cada tarefa roda num `claude` próprio, **em segundo
+plano e em paralelo** (até 3 ao mesmo tempo, o resto espera na fila), com o modelo e o modo que estiverem escolhidos.
+- O bichinho mostra «⏳ 3 tarefas em andamento» e te avisa quando cada uma termina (balão + notificação do KDE), com o tempo gasto.
+- Se uma tarefa precisa de permissão, ela fica **▲ esperando você** e a caixa Sim/Não do bichinho aparece, com a etiqueta *tarefa*.
+- Clique numa tarefa para ver o resultado e **continuar a conversa** de onde ela parou. `✕` cancela ou remove.
+- Resumo do dia: «Hoje: 4 concluídas · 12 min delegados».
+- Modelos prontos (editáveis em `~/.config/claude-pet/prompts.json`): revisar o git diff, rodar testes e consertar, explicar o projeto,
+  resumo do dia, revisão de segurança, achar código morto. Os botões de ação rápida (abaixo) também têm *Rodar em segundo plano*.
+
 ## Ação rápida: solte qualquer coisa no bichinho
 O diferencial: **arraste um arquivo, uma pasta, um print, um texto selecionado ou um link para cima do bichinho** (ele vira detetive
 quando você está passando por cima) e o chat abre com o anexo e os botões **Explicar · Resumir · Revisar · Traduzir · Salvar no
