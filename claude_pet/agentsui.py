@@ -315,6 +315,8 @@ class AgentsPanel(QWidget):
             self._empty("Não consegui listar os agentes do Claude: " + self.bg.error)
         # --- caixa de revisao: terminou com mudancas que ninguem aprovou
         review = sorted([t for t in self.mgr.tasks if t.pending_review], key=lambda t: -(t.finished or 0))
+        if not review and any(t.status == "done" for t in self.mgr.tasks):
+            self._sect("PARA REVISAR", 0); self._empty("Quando um agente terminar com mudanças, elas aparecem aqui para você aprovar.", "vazio-revisar", "Nada para revisar")
         if review:
             self._sect("PARA REVISAR", len(review))
             for t in review:

@@ -66,6 +66,10 @@ class SetupDialog(QDialog):
         self.refresh_b = QPushButton("Verificar de novo"); self.refresh_b.setObjectName("link"); self.refresh_b.setCursor(Qt.CursorShape.PointingHandCursor)
         foot = QHBoxLayout(); foot.addWidget(self.refresh_b); foot.addStretch(); foot.addWidget(self.done_b)
         lay = QVBoxLayout(self); lay.setContentsMargins(20, 18, 20, 16); lay.setSpacing(8)
+        from .widgets import mascot_pixmap
+        pic = QLabel(); pm = mascot_pixmap("onb-conectar", 100); pm.setDevicePixelRatio(2.0); pic.setPixmap(pm); pic.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+        if not pm.isNull() and (pm.width() > 60):
+            lay.addWidget(pic)
         lay.addWidget(h); lay.addWidget(sub)
         for st in (self.s_cli, self.s_acc, self.s_hooks, self.s_auto, self.s_dir): lay.addWidget(st)
         lay.addLayout(foot)

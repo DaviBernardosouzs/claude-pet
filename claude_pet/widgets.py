@@ -58,7 +58,8 @@ def mascot_pixmap(scene: str, height: int = 108) -> QPixmap:
     if f.exists():
         pm = QPixmap(str(f))
         if not pm.isNull():
-            return pm.scaledToHeight(height * 2, Qt.TransformationMode.FastTransformation)
+            k = 0.75 if height >= 100 else 0.5            # cada celula de arte (8 px no arquivo) vira 6 ou 4 px: escala inteira, sem pixel borrado
+            return pm.scaled(int(pm.width() * k), int(pm.height() * k), Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.FastTransformation)
     names = {"vazio-agentes": "asleep", "vazio-revisar": "happy", "vazio-agendados": "waiting-for-you", "vazio-conexoes": "typing",
              "vazio-painel": "idle", "vazio-historico": "idle-look-around", "vazio-memoria": "reading"}
     anim = sprites.get(names.get(scene, "idle")); scale = max(2, round(height * 2 / anim.h))
