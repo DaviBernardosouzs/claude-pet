@@ -30,7 +30,8 @@ def test_launch_only_on_closed_to_open_transition():
 def test_single_watcher_lock(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
     assert watch.lock() is True and watch.lock() is True                          # o mesmo processo pode retomar
-    (tmp_path / "claude-pet" / "watch.pid").write_text("1")                      # pid 1 (init) esta vivo e nao e este processo
+    import os
+    (tmp_path / "claude-pet" / "watch.pid").write_text(str(os.getppid()))        # o processo pai esta vivo e nao e este
     assert watch.lock() is False
     (tmp_path / "claude-pet" / "watch.pid").write_text("999999999"); assert watch.lock() is True        # pid morto: assume
 
