@@ -1,9 +1,9 @@
 """Chat no estilo do Claude: roda `claude -p` em streaming e renderiza markdown."""
 import os
 from PySide6.QtCore import QEvent, QSize, QTimer, QUrl, Qt, Signal
-from PySide6.QtGui import QDesktopServices, QImage, QTextDocument, QKeySequence, QShortcut
+from PySide6.QtGui import QPainter, QDesktopServices, QImage, QTextDocument, QKeySequence, QShortcut
 from .settings import Settings
-from PySide6.QtWidgets import QApplication, QHBoxLayout, QLabel, QPushButton, QGridLayout, QInputDialog, QFrame, QStackedWidget, QTextBrowser, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QStyle, QStyleOption, QApplication, QHBoxLayout, QLabel, QPushButton, QGridLayout, QInputDialog, QFrame, QStackedWidget, QTextBrowser, QVBoxLayout, QWidget
 from . import history, icons, profiles, render
 from .runner import ClaudeRunner
 from .chatwidgets import Composer, CtxBar
@@ -50,7 +50,7 @@ class ChatWindow(QWidget):
 
     def __init__(self, runner: ClaudeRunner, settings: Settings | None = None):
         super().__init__(None, Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint)
-        self.setObjectName("root")
+        self.setObjectName("root"); self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True); self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)    # cantos redondos de verdade
         self.runner = runner
         self.messages: list[dict] = []
         self.status = ""
@@ -75,7 +75,7 @@ class ChatWindow(QWidget):
         self.new_b, self.term_b = new_b, term_b
         self.min_b, self.max_b, close_b = flat("—", "Minimizar  (Esc)"), flat("▢", "Maximizar"), flat("✕", "Fechar")
         self.pin_b = flat("⊙", "Fixar aberto: não minimiza ao clicar fora"); self.pin_b.setCheckable(True)
-        head = QHBoxLayout(); head.setContentsMargins(12, 10, 10, 4); head.setSpacing(2)
+        head = self.head_lay = QHBoxLayout(); head.setContentsMargins(12, 10, 10, 4); head.setSpacing(2)
         head.addWidget(self.hist_b); head.addLayout(tcol); head.addStretch()
         for b in (new_b, term_b, self.pin_b, self.min_b, self.max_b, close_b):
             head.addWidget(b)
@@ -97,7 +97,7 @@ class ChatWindow(QWidget):
         self.spark_b.setToolTip("Melhorar o prompt (reescreve de forma clara e específica antes de enviar)")
         row = QHBoxLayout(box); row.setContentsMargins(14, 6, 8, 6); row.addWidget(self.input, 1)
         row.addWidget(self.spark_b, 0, Qt.AlignmentFlag.AlignBottom); row.addWidget(self.send_b, 0, Qt.AlignmentFlag.AlignBottom)
-        lay = QVBoxLayout(self); lay.setContentsMargins(0, 0, 0, 0); lay.setSpacing(0)
+        lay = QVBoxLayout(self); lay.setContentsMargins(1, 1, 1, 1); lay.setSpacing(0)
         self.settings = settings or Settings.load()
         self.toast = Toast(self)
         self.tasks = TaskManager(self.settings)
@@ -174,7 +174,7 @@ class ChatWindow(QWidget):
         lay.addWidget(self.composer_wrap)
         self._collapsed = False; self._big = False
         self._was_active = False       # so minimiza ao perder o foco depois de ter tido
-        self._size_n = (440, 600); self._size_big = (720, 840); self._size_min = (440, 54)
+        self._size_n = (440, 600); self._size_big = (720, 840); self._size_min = (330, 48)
 
         new_b.clicked.connect(self.new_chat); term_b.clicked.connect(self.expand_terminal); close_b.clicked.connect(self.hide)
         self.spark_b.clicked.connect(self.improve_prompt); runner.usage.connect(self._on_usage)
@@ -638,13 +638,20 @@ class ChatWindow(QWidget):
         x = min(max(g.left(), self.x()), g.right() - w)
         self.move(x, min(max(g.top(), bottom - h), g.bottom() - h))
 
+    def paintEvent(self, e):
+        """Desenha o fundo arredondado do QSS (janela translucida: sem isto os cantos ficam transparentes e o resto vazio)."""
+        opt = QStyleOption(); opt.initFrom(self); p = QPainter(self)
+        self.style().drawPrimitive(QStyle.PrimitiveElement.PE_Widget, opt, p, self)
+
     def toggle_minimize(self):
         self._collapsed = not self._collapsed
         c = self._collapsed
         for w in (self.stack, self.composer_wrap, self.new_b, self.term_b, self.max_b):
             w.setVisible(not c)
         self.hist_b.setVisible(not c)
-        self.min_b.setText("▭" if c else "—"); self.min_b.setToolTip("Restaurar" if c else "Minimizar  (Esc)")
+        self.min_b.setIcon(icons.icon("maximize" if c else "minimize", render.SOFT, 17)); self.min_b.setToolTip("Restaurar" if c else "Minimizar  (Esc)")
+        self.head_lay.setContentsMargins(*((16, 4, 8, 4) if c else (12, 10, 10, 4))); self.ctx_bar.setVisible(not c)
+        self.setProperty("collapsed", "true" if c else "false"); self.style().unpolish(self); self.style().polish(self)       # barra minimizada vira uma pilula
         self.pin_b.setVisible(not c)
         if c:
             self.setFocus(Qt.FocusReason.OtherFocusReason)           # sem anel de foco no botao de restaurar

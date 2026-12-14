@@ -4,7 +4,8 @@ from . import render
 
 
 QSS = f"""
-QWidget#root {{ background:{render.BG}; }}
+QWidget#root {{ background:{render.BG}; border:1px solid #3d3d3a; border-radius:20px; }}
+QWidget#root[collapsed="true"] {{ border-radius:24px; }}
 QLabel#title {{ color:{render.TEXT}; font-family:Inter; font-size:13px; font-weight:600; }}
 QLabel#sub {{ color:{render.MUTED}; font-family:Inter; font-size:11px; }}
 QPushButton.flat {{ background:transparent; color:{render.MUTED}; border:1px solid transparent; border-radius:9px; padding:0; min-width:32px; max-width:32px; min-height:32px; max-height:32px; font-size:13px; }}
