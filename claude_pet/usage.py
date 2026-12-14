@@ -38,6 +38,40 @@ def parse(text: str) -> Usage:
     u.fetched = time.time()
     return u
 
+def reset_in(lim, now=None):
+    """Quanto falta para a janela reiniciar: segundos, ou None. Le textos como 'Dec 14, 12:29am (America/Sao_Paulo)' ou '6pm (America/Sao_Paulo)'."""
+    import datetime
+    m = re.match(r"\s*(?:([A-Z][a-z]{2})\s+(\d{1,2}),\s*)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)\s*(?:\(([^)]+)\))?", lim.resets or "")
+    if not m:
+        return None
+    mon, day, hh, mm, ap, tz = m.groups()
+    try:
+        from zoneinfo import ZoneInfo
+        zone = ZoneInfo(tz) if tz else None
+    except Exception:
+        zone = None
+    now = now or datetime.datetime.now(zone)
+    h = int(hh) % 12 + (12 if ap == "pm" else 0)
+    try:
+        if mon:
+            month = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"].index(mon) + 1
+            t = now.replace(month=month, day=int(day), hour=h, minute=int(mm or 0), second=0, microsecond=0)
+            if t < now - datetime.timedelta(days=1):
+                t = t.replace(year=t.year + 1)
+        else:
+            t = now.replace(hour=h, minute=int(mm or 0), second=0, microsecond=0)
+            if t <= now:
+                t += datetime.timedelta(days=1)
+    except ValueError:
+        return None
+    return max(0, int((t - now).total_seconds()))
+
+def fmt_wait(sec) -> str:
+    if sec is None:
+        return ""
+    h, m = divmod(sec // 60, 60)
+    return f"{h} h {m:02d} min" if h else f"{m} min"
+
 def level(pct: int) -> str:
     return "#6fbf73" if pct < 60 else "#e5b94e" if pct < 85 else "#e5645c"
 
