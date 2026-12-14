@@ -203,14 +203,14 @@ class Brain:
             return {}
 
     def _write(self, rel: str, text: str, man: dict, stats: dict):
-        p = self.root / rel; h = hashlib.sha256(text.encode()).hexdigest()
+        p = self.root / rel; data = text.encode("utf-8"); h = hashlib.sha256(data).hexdigest()
         if p.exists():
             cur = hashlib.sha256(p.read_bytes()).hexdigest()
             if cur == h:
                 stats["same"] += 1; man[rel] = h; return
             if man.get(rel) != cur:                              # alguem editou a mao: nao mexe
                 stats["kept"].append(rel); return
-        p.parent.mkdir(parents=True, exist_ok=True); p.write_text(text, encoding="utf-8"); man[rel] = h
+        p.parent.mkdir(parents=True, exist_ok=True); p.write_bytes(data); man[rel] = h          # bytes: no Windows o texto viraria CRLF e a soma nao bateria
         stats["new" if rel not in stats["_seen"] else "updated"] += 1
 
     # ---- exportacao da memoria
