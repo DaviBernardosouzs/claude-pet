@@ -196,7 +196,7 @@ class ChatWindow(QWidget):
         self.history.open_memory.connect(self.open_memory); self.history.open_terminal.connect(self.terminal_in)
         self.min_b.clicked.connect(self.toggle_minimize); self.max_b.clicked.connect(self.toggle_maximize)
         self.comp_box = box
-        self.input.attach_mime.connect(self._pasted); self.input.focus_changed.connect(self._composer_focus); self.input.cycle_mode.connect(self._cycle_mode)
+        self.input.recipe_picked.connect(self.run_recipe); self.input.attach_mime.connect(self._pasted); self.input.focus_changed.connect(self._composer_focus); self.input.cycle_mode.connect(self._cycle_mode)
         self.input.setAccessibleName("Mensagem para o Claude"); self.send_b.setAccessibleName("Enviar"); self.spark_b.setAccessibleName("Melhorar o prompt")
         self.pin_b.toggled.connect(self._set_pin)
         for seq, fn in (("Esc", self._escape), ("Ctrl+K", self.toggle_history), ("Ctrl+N", self.new_chat), ("Ctrl+L", lambda: self.input.setFocus())):
@@ -747,6 +747,21 @@ class ChatWindow(QWidget):
         else:
             self.toast.show_msg("Escreva a decisão depois do «# »", ms=2500)
         return True
+
+    def run_recipe(self, name: str):
+        from PySide6.QtWidgets import QInputDialog
+        from . import recipes
+        r = recipes.get(name)
+        if not r:
+            return
+        text = ""
+        if recipes.needs_text(r):
+            text, ok = QInputDialog.getText(self, name, "Sobre o quê? (entra onde a receita usa {texto})")
+            if not ok:
+                return
+        tasks = recipes.run(r, self.runner.cwd, self.tasks, text, model=self.runner.model)
+        self.toast.show_msg(f"Receita «{name}»: {len(tasks)} passos na fila, um depois do outro", ms=3500)
+        self.history.set_mode("tasks"); self.history.reload(); self.stack.setCurrentIndex(1)
 
     def edit_decisions(self, cwd: str):
         from .decisionsui import DecisionsDialog

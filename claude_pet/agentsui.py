@@ -333,6 +333,13 @@ class AgentsPanel(QWidget):
             if len(review) > 1:
                 b = QPushButton(f"Aprovar os {len(review)} (um a um, com confirmação)"); b.setObjectName("back"); b.setCursor(Qt.CursorShape.PointingHandCursor)
                 b.clicked.connect(lambda _=False, rv=list(review): self.approve_all(rv)); self.bl.addWidget(b, 0, Qt.AlignmentFlag.AlignLeft)
+        # --- receitas
+        from . import recipes
+        self._sect("RECEITAS", len(recipes.load()))
+        for r in recipes.load():
+            self.bl.addWidget(AgentRow("＋", "#d97757", r["name"], f"{len(r['steps'])} passos em sequência" + (" · pergunta um texto" if recipes.needs_text(r) else ""),
+                                       actions=[("Rodar", lambda r=r: self.run_recipe(r)), ("Editar", lambda r=r: self.edit_recipe(r)), ("-", None), ("Apagar", lambda r=r: (recipes.remove(r["name"]), self.refresh()))]))
+        nb = QPushButton("Nova receita"); nb.setObjectName("back"); nb.setIcon(icons.icon("plus", render.MUTED, 15)); nb.setCursor(Qt.CursorShape.PointingHandCursor); nb.clicked.connect(lambda: self.edit_recipe(None)); self.bl.addWidget(nb, 0, Qt.AlignmentFlag.AlignLeft)
         # --- agendados
         self._sect("AGENDADOS", len(self.sched.items))
         for s in sorted(self.sched.items, key=lambda s: (not s.enabled, next_occurrence(s, now) or dt.datetime.max)):
@@ -369,6 +376,22 @@ class AgentsPanel(QWidget):
         self.bl.addStretch(); sb.setValue(pos)
 
     # ---------------- acoes
+    def run_recipe(self, r: dict):
+        from PySide6.QtWidgets import QInputDialog
+        from . import recipes
+        text = ""
+        if recipes.needs_text(r):
+            text, ok = QInputDialog.getText(self, r["name"], "Sobre o quê? (entra onde a receita usa {texto})")
+            if not ok:
+                return
+        tasks = recipes.run(r, self.cwd_provider(), self.mgr, text)
+        self.toast.emit(f"Receita «{r['name']}»: {len(tasks)} passos na fila", "", None)
+
+    def edit_recipe(self, r):
+        from .recipeui import RecipeDialog
+        if RecipeDialog(self, r).exec():
+            self.refresh()
+
     def approve_all(self, tasks: list):
         """Pede a confirmacao de cada resultado, na ordem: nada e commitado nem mesclado sem o seu Sim."""
         for t in tasks:

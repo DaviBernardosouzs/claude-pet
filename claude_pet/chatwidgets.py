@@ -37,6 +37,7 @@ class Composer(QPlainTextEdit):
     delegate = Signal()
     focus_changed = Signal(bool)
     cycle_mode = Signal()
+    recipe_picked = Signal(str)           # escolheu uma receita no menu de /
     attach_mime = Signal(object)          # colou uma imagem ou arquivos (Ctrl+V): vira anexo, nao texto
 
     def __init__(self, *a, **kw):
@@ -59,7 +60,7 @@ class Composer(QPlainTextEdit):
             self.pop.hide(); return
         self.pop.clear()
         for kind, name, text, desc in self._all[:8]:
-            it = QListWidgetItem(icons.icon("edit" if kind == "prompt" else "sparkle", render.SOFT, 15), name + (f"   —  {desc}" if desc else "")); self.pop.addItem(it)
+            it = QListWidgetItem(icons.icon({"prompt": "edit", "recipe": "play"}.get(kind, "sparkle"), render.SOFT, 15), name + (f"   —  {desc}" if desc else "")); self.pop.addItem(it)
         self.pop.setCurrentRow(0)
         w = min(self.width(), 560); h = min(8, self.pop.count()) * 30 + 14
         self.pop.resize(w, h); self.pop.move(self.mapToGlobal(self.rect().topLeft()) - QPoint(0, h + 6)); self.pop.show()
@@ -67,6 +68,8 @@ class Composer(QPlainTextEdit):
     def _pick(self, item=None):
         row = self.pop.row(item) if item is not None else self.pop.currentRow()
         if 0 <= row < len(self._all):
+            if self._all[row][0] == "recipe":
+                name = self._all[row][1]; self.pop.hide(); self.blockSignals(True); self.clear(); self.blockSignals(False); self.recipe_picked.emit(name); return
             text = self._all[row][2]
             self.pop.hide(); self.blockSignals(True); self.setPlainText(text); self.blockSignals(False)
             c = self.textCursor(); c.movePosition(c.MoveOperation.End); self.setTextCursor(c); self.setFocus()

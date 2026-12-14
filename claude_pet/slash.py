@@ -16,6 +16,8 @@ def _desc(skill_md: pathlib.Path) -> str:
 def entries() -> list:
     """[(tipo, nome, texto que entra na caixa, descricao)] - prompts salvos primeiro, depois skills."""
     out = [("prompt", t["label"], t["prompt"], t["prompt"][:90]) for t in tasks.templates()]
+    from . import recipes
+    out += [("recipe", r["name"], "", f"{len(r['steps'])} passos em sequência") for r in recipes.load()]
     try:
         for d in sorted(SKILLS.iterdir()):
             md = d / "SKILL.md"
