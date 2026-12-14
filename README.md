@@ -337,7 +337,7 @@ Estados: `idle`, `idle-breathe`, `idle-look-around`, `walking`, `greeting`, `wai
 `tools/trace.py` traça uma imagem de pixel art ampliada para uma grade limpa.
 
 ## Pendente
-- Modo "ouvir" por voz (transcrição fora do notebook, no shaco-pc).
+- Ditado por voz na caixa do chat.
 - Janela de chat completo (hoje: mini chat + terminal).
 - Reagir aos hooks do Claude Code (ler arquivo, rodar teste etc.).
 - Iniciar junto com o KDE.
