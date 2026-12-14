@@ -1,7 +1,7 @@
 """Assistente de primeiros passos e tela de conta: Claude Code instalado, conta conectada, hooks, inicio automatico e pasta padrao."""
 import pathlib, threading
 from PySide6.QtCore import QTimer, Qt, Signal
-from PySide6.QtWidgets import (QApplication, QDialog, QGridLayout, QLayout, QSizePolicy, QFileDialog, QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QApplication, QScrollArea, QDialog, QGridLayout, QLayout, QSizePolicy, QFileDialog, QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget)
 
 from . import account, install, render, system
 from .ui import Switch
@@ -20,6 +20,14 @@ QPushButton#go {{ background:{render.ACCENT}; color:#fff; }}
 QPushButton#go:hover {{ background:#e8896a; }}
 QPushButton#link {{ background:transparent; color:{render.MUTED}; border:none; padding:3px 6px; }}
 QPushButton#link:hover {{ color:{render.TEXT}; }}
+QScrollArea {{ background:transparent; border:none; }}
+QWidget#setupbody {{ background:transparent; }}
+QFrame#recbox {{ background:transparent; border:none; }}
+QCheckBox {{ color:{render.TEXT}; font-family:Inter; font-size:12px; spacing:8px; }}
+QScrollBar:vertical {{ background:transparent; width:8px; margin:2px; }}
+QScrollBar::handle:vertical {{ background:#4a4945; border-radius:3px; min-height:28px; }}
+QScrollBar::handle:vertical:hover {{ background:#5c5b56; }}
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height:0; }}
 """
 
 class Step(QFrame):
@@ -62,17 +70,30 @@ class SetupDialog(QDialog):
         sub.setWordWrap(True)
         self.s_cli, self.s_acc, self.s_hooks, self.s_auto, self.s_dir = (Step("1 · Claude Code"), Step("2 · Sua conta"), Step("3 · Conectar ao Claude Code"),
                                                                          Step("4 · Iniciar com o computador"), Step("5 · Pasta padrão dos chats"))
+        from .recommended import RecommendedBox
+        self.s_rec = Step("6 · Plugins recomendados"); self.s_rec.state(None, "Marque os que quiser. Só são instalados ao concluir, e o Claude Code precisa estar instalado.")
+        self.rec_box = RecommendedBox(); self.s_rec.layout().addWidget(self.rec_box, 2, 1)
+        from PySide6.QtWidgets import QCheckBox
+        from . import brain as _brain
+        self.s_brain = Step("7 · Cérebro local"); n_mem = len(_brain.memory_files())
+        self.s_brain.state(None, f"Cria um vault Obsidian no seu computador com a memória do Claude em notas pequenas e ligadas (achou {n_mem} memória(s)). Dados pessoais como IPs e e-mails ficam de fora. Nada sai da máquina.")
+        self.brain_cb = QCheckBox("Criar o cérebro e exportar a memória do Claude"); self.brain_cb.setChecked(bool(n_mem)); self.brain_cb.setEnabled(bool(n_mem))
+        self.s_brain.layout().addWidget(self.brain_cb, 2, 1)
         self.done_b = QPushButton("Concluir"); self.done_b.setObjectName("go"); self.done_b.setCursor(Qt.CursorShape.PointingHandCursor)
         self.refresh_b = QPushButton("Verificar de novo"); self.refresh_b.setObjectName("link"); self.refresh_b.setCursor(Qt.CursorShape.PointingHandCursor)
         foot = QHBoxLayout(); foot.addWidget(self.refresh_b); foot.addStretch(); foot.addWidget(self.done_b)
-        lay = QVBoxLayout(self); lay.setContentsMargins(20, 18, 20, 16); lay.setSpacing(8)
+        lay = QVBoxLayout(self); lay.setContentsMargins(20, 18, 8, 16); lay.setSpacing(8)
+        self.body = QWidget(); self.body.setObjectName("setupbody"); body = QVBoxLayout(self.body); body.setContentsMargins(0, 0, 12, 0); body.setSpacing(8)
+        self.scroll = QScrollArea(); self.scroll.setWidgetResizable(True); self.scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff); self.scroll.setWidget(self.body)
         from .widgets import mascot_pixmap
         pic = QLabel(); pm = mascot_pixmap("onb-conectar", 100); pm.setDevicePixelRatio(2.0); pic.setPixmap(pm); pic.setAlignment(Qt.AlignmentFlag.AlignHCenter)
         if not pm.isNull() and (pm.width() > 60):
-            lay.addWidget(pic)
-        lay.addWidget(h); lay.addWidget(sub)
-        for st in (self.s_cli, self.s_acc, self.s_hooks, self.s_auto, self.s_dir): lay.addWidget(st)
-        lay.addLayout(foot)
+            body.addWidget(pic)
+        body.addWidget(h); body.addWidget(sub)
+        for st in (self.s_cli, self.s_acc, self.s_hooks, self.s_auto, self.s_dir, self.s_rec, self.s_brain): body.addWidget(st)
+        body.addStretch()
+        lay.addWidget(self.scroll, 1); lay.addLayout(foot)
         self.done_b.clicked.connect(self.finish); self.refresh_b.clicked.connect(self.check)
         self._status.connect(self._apply)
         self.acc = account.Account()
@@ -106,10 +127,17 @@ class SetupDialog(QDialog):
 
     def _relayout(self):
         """Os textos mudam de tamanho: a janela mantem a largura minima e ajusta a altura ao texto quebrado."""
-        self.layout().activate()
-        h = self.layout().heightForWidth(self.width())
-        if h > 0:
-            self.setMinimumHeight(h); self.resize(self.width(), max(h, 100))
+        """Ajusta a altura ao conteudo, mas nunca passa da tela: o que sobrar rola (ha 6 passos e a lista de plugins)."""
+        self.body.layout().activate()
+        w = max(200, self.scroll.viewport().width())
+        need = self.body.layout().heightForWidth(w)
+        if need <= 0:
+            need = self.body.sizeHint().height()
+        scr = (self.screen() or QApplication.primaryScreen()).availableGeometry()
+        cap = int(scr.height() * 0.9)
+        total = need + 18 + 16 + 40 + 20                       # margens + rodape
+        self.setMinimumHeight(min(360, cap)); self.setMaximumHeight(cap)
+        self.resize(self.width(), max(360, min(total, cap)))
 
     def resizeEvent(self, e):
         super().resizeEvent(e)
@@ -150,7 +178,22 @@ class SetupDialog(QDialog):
             self.settings.workdir = d; self.settings.save(); self.render_local()
 
     def finish(self):
-        self.settings.onboarded = True; self.settings.save(); self.accept()
+        self.settings.onboarded = True; self.settings.save()
+        if getattr(self, "brain_cb", None) and self.brain_cb.isChecked():
+            try:
+                from .brainui import open_brain
+                b = open_brain(self.settings); b.export_memory(); b.connect()
+            except Exception:
+                pass                                                # o cerebro e um extra: nunca trava o assistente
+        picks = self.rec_box.checked() if getattr(self, "acc", None) and account.status().installed else []
+        if not picks:
+            self.accept(); return
+        from .pluginsui import PluginService
+        from .recommended import install
+        self.done_b.setEnabled(False); self.svc = PluginService()
+        def finished(ok, failed):
+            self.settings.recommended_done = True; self.settings.save(); self.accept()
+        install(self.svc, picks, lambda m: self.done_b.setText(m), finished)
 
     def done(self, r):
         self._poll.stop(); super().done(r)
