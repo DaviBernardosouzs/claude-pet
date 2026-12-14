@@ -82,6 +82,8 @@ class AgentsPanel(QWidget):
         self.new_b = QPushButton("  Novo agente ou agendamento"); self.new_b.setIcon(icons.icon("plus", render.SOFT, 16)); self.new_b.setObjectName("ghost"); self.new_b.setCursor(Qt.CursorShape.PointingHandCursor)
         self.plan_b = QPushButton("  Planejar uma meta"); self.plan_b.setIcon(icons.icon("branch", render.SOFT, 16)); self.plan_b.setObjectName("ghost"); self.plan_b.setCursor(Qt.CursorShape.PointingHandCursor)
         self.plan_b.setToolTip("Descreva uma meta grande: o Claude quebra em tarefas encadeadas e você aprova antes de rodar"); self.plan_b.clicked.connect(self.open_planner)
+        self.day_b = QPushButton("  Preparar meu dia"); self.day_b.setIcon(icons.icon("calendar", render.SOFT, 16)); self.day_b.setObjectName("ghost"); self.day_b.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.day_b.setToolTip("Um agente lê a sua agenda e e-mail (pelos conectores do Claude) e o que ficou pendente no projeto, e devolve as 3 prioridades de hoje"); self.day_b.clicked.connect(self.prepare_day)
         self.build_form()
         self.info = QTextBrowser(); self.info.setFixedHeight(150); self.info.hide()
         self.info.setStyleSheet(f"QTextBrowser{{background:{render.PANEL};border:1px solid {render.BORDER};border-radius:12px;padding:6px;font-family:'JetBrains Mono','Noto Sans Mono',monospace;font-size:10px;color:{render.SOFT};}}")
@@ -95,7 +97,7 @@ class AgentsPanel(QWidget):
         self.form_scroll = QScrollArea(); self.form_scroll.setWidgetResizable(True); self.form_scroll.setFrameShape(QFrame.Shape.NoFrame)
         self.form_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff); self.form_scroll.setWidget(self.form); self.form_scroll.hide()
         self.form_scroll.setStyleSheet(f"QScrollArea{{background:{render.BG};border:none;}}")
-        lay.addLayout(top); brow = QHBoxLayout(); brow.setSpacing(6); brow.addWidget(self.new_b, 1); brow.addWidget(self.plan_b); lay.addLayout(brow); lay.addWidget(self.form_scroll, 1); lay.addWidget(self.info); lay.addWidget(self.stat); lay.addWidget(self.scroll, 1)
+        lay.addLayout(top); brow = QHBoxLayout(); brow.setSpacing(6); brow.addWidget(self.new_b, 1); brow.addWidget(self.plan_b); lay.addLayout(brow); lay.addWidget(self.day_b); lay.addWidget(self.form_scroll, 1); lay.addWidget(self.info); lay.addWidget(self.stat); lay.addWidget(self.scroll, 1)
         self.run_b.clicked.connect(self.quick_run); self.input.returnPressed.connect(self.quick_run); self.new_b.clicked.connect(self.toggle_form)
         self._pending = QTimer(self, singleShot=True, interval=60); self._pending.timeout.connect(self.refresh)
         for sig in (mgr.changed, self.sched.changed, self.bg.changed):
@@ -339,7 +341,7 @@ class AgentsPanel(QWidget):
         from . import recipes
         self._sect("RECEITAS", len(recipes.load()))
         for r in recipes.load():
-            self.bl.addWidget(AgentRow("＋", "#d97757", r["name"], f"{len(r['steps'])} passos em sequência" + (" · pergunta um texto" if recipes.needs_text(r) else ""),
+            self.bl.addWidget(AgentRow("▶", "#d97757", r["name"], f"{len(r['steps'])} passos em sequência" + (" · pergunta um texto" if recipes.needs_text(r) else ""),
                                        actions=[("Rodar", lambda r=r: self.run_recipe(r)), ("Editar", lambda r=r: self.edit_recipe(r)), ("-", None), ("Apagar", lambda r=r: (recipes.remove(r["name"]), self.refresh()))]))
         nb = QPushButton("Nova receita"); nb.setObjectName("back"); nb.setIcon(icons.icon("plus", render.MUTED, 15)); nb.setCursor(Qt.CursorShape.PointingHandCursor); nb.clicked.connect(lambda: self.edit_recipe(None)); self.bl.addWidget(nb, 0, Qt.AlignmentFlag.AlignLeft)
         # --- agendados
@@ -378,6 +380,28 @@ class AgentsPanel(QWidget):
         self.bl.addStretch(); sb.setValue(pos)
 
     # ---------------- acoes
+    def prepare_day(self):
+        """Confere quais conexoes (agenda, e-mail, chat) estao ligadas e roda o agente do dia. So leitura."""
+        from . import dayplan
+        from .mcpui import McpService
+        self.day_b.setEnabled(False); self.toast.emit("Verificando as suas conexões…", "", None)
+        svc = self._day_svc = McpService()
+        def ready():
+            if svc.loading:
+                return
+            svc.changed.disconnect(ready); self.day_b.setEnabled(True)
+            found = dayplan.find(svc.items)
+            if not found:
+                from PySide6.QtWidgets import QMessageBox
+                box = QMessageBox(self); box.setWindowTitle("Preparar meu dia"); box.setIcon(QMessageBox.Icon.Information)
+                box.setText("Não achei agenda nem e-mail conectados.\n\nConecte o Google Calendar, o Gmail ou o Slack em claude.ai/settings/connectors (eles aparecem na aba Conexões) para o agente ler sua agenda e caixa de entrada.\n\nQuer rodar mesmo assim, só com o que ficou pendente no projeto?")
+                ok = box.addButton("Rodar mesmo assim", QMessageBox.ButtonRole.AcceptRole); box.addButton("Cancelar", QMessageBox.ButtonRole.RejectRole); box.exec()
+                if box.clickedButton() is not ok:
+                    return
+            self.mgr.add(dayplan.prompt(found), self.cwd_provider(), title="Preparar meu dia")
+            self.toast.emit("Agente preparando o seu dia" + (f" ({', '.join(m.title for m in found[:3])})" if found else ""), "", None); self.refresh()
+        svc.changed.connect(ready); svc.refresh()
+
     def open_planner(self):
         from .planui import PlanDialog
         d = PlanDialog(self, self.cwd_provider(), self.mgr)

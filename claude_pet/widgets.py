@@ -35,7 +35,7 @@ class IconBadge(QWidget):
 
 def glyph_widget(glyph: str, color: str) -> QWidget:
     """Converte os glifos de texto antigos (●, ✓, ⏱…) em ponto de status ou selo com icone."""
-    badge = {"▲": "alert", "✓": "check", "✕": "close", "◆": "review", "⏱": "clock", "⏸": "pause", "＋": "plus"}
+    badge = {"▲": "alert", "✓": "check", "✕": "close", "◆": "review", "⏱": "clock", "⏸": "pause", "＋": "plus", "▶": "play"}
     if glyph in badge:
         return IconBadge(badge[glyph], color)
     return StatusDot(color, ring=glyph == "●")
