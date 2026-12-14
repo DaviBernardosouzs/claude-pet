@@ -80,6 +80,8 @@ class AgentsPanel(QWidget):
         self.run_b = QPushButton("Rodar"); self.run_b.setObjectName("run"); self.run_b.setCursor(Qt.CursorShape.PointingHandCursor)
         top = QHBoxLayout(); top.setSpacing(6); top.addWidget(self.input, 1); top.addWidget(self.run_b)
         self.new_b = QPushButton("  Novo agente ou agendamento"); self.new_b.setIcon(icons.icon("plus", render.SOFT, 16)); self.new_b.setObjectName("ghost"); self.new_b.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.plan_b = QPushButton("  Planejar uma meta"); self.plan_b.setIcon(icons.icon("branch", render.SOFT, 16)); self.plan_b.setObjectName("ghost"); self.plan_b.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.plan_b.setToolTip("Descreva uma meta grande: o Claude quebra em tarefas encadeadas e você aprova antes de rodar"); self.plan_b.clicked.connect(self.open_planner)
         self.build_form()
         self.info = QTextBrowser(); self.info.setFixedHeight(150); self.info.hide()
         self.info.setStyleSheet(f"QTextBrowser{{background:{render.PANEL};border:1px solid {render.BORDER};border-radius:12px;padding:6px;font-family:'JetBrains Mono','Noto Sans Mono',monospace;font-size:10px;color:{render.SOFT};}}")
@@ -93,7 +95,7 @@ class AgentsPanel(QWidget):
         self.form_scroll = QScrollArea(); self.form_scroll.setWidgetResizable(True); self.form_scroll.setFrameShape(QFrame.Shape.NoFrame)
         self.form_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff); self.form_scroll.setWidget(self.form); self.form_scroll.hide()
         self.form_scroll.setStyleSheet(f"QScrollArea{{background:{render.BG};border:none;}}")
-        lay.addLayout(top); lay.addWidget(self.new_b); lay.addWidget(self.form_scroll, 1); lay.addWidget(self.info); lay.addWidget(self.stat); lay.addWidget(self.scroll, 1)
+        lay.addLayout(top); brow = QHBoxLayout(); brow.setSpacing(6); brow.addWidget(self.new_b, 1); brow.addWidget(self.plan_b); lay.addLayout(brow); lay.addWidget(self.form_scroll, 1); lay.addWidget(self.info); lay.addWidget(self.stat); lay.addWidget(self.scroll, 1)
         self.run_b.clicked.connect(self.quick_run); self.input.returnPressed.connect(self.quick_run); self.new_b.clicked.connect(self.toggle_form)
         self._pending = QTimer(self, singleShot=True, interval=60); self._pending.timeout.connect(self.refresh)
         for sig in (mgr.changed, self.sched.changed, self.bg.changed):
@@ -376,6 +378,12 @@ class AgentsPanel(QWidget):
         self.bl.addStretch(); sb.setValue(pos)
 
     # ---------------- acoes
+    def open_planner(self):
+        from .planui import PlanDialog
+        d = PlanDialog(self, self.cwd_provider(), self.mgr)
+        if d.exec() and getattr(d, "made", None):
+            self.toast.emit(f"Plano: {len(d.made)} tarefas na fila", "", None); self.refresh()
+
     def run_recipe(self, r: dict):
         from PySide6.QtWidgets import QInputDialog
         from . import recipes
