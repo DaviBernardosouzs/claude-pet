@@ -53,3 +53,41 @@ def test_auto_isolation_when_another_agent_is_in_same_repo(tmp_path, monkeypatch
     third = tasks.Task(id="ccc", title="3", prompt="p", cwd=str(r), project="proj", origin_cwd=str(r)); mgr.tasks = [third]
     mgr._isolate(third); assert not third.isolate and third.cwd == str(r)                    # sozinho no repo: roda direto
     assert second.repo_cwd == second.worktree
+
+def _mgr(tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QApplication
+    QApplication.instance() or QApplication([])
+    monkeypatch.setattr(tasks, "DATA", tmp_path / "data")
+    from claude_pet.settings import Settings
+    m = tasks.TaskManager(Settings()); launched = []
+    monkeypatch.setattr(m, "_launch", lambda t: (launched.append(t.id), setattr(t, "status", "running")))
+    return m, launched
+
+def test_queue_priority_and_dependencies(tmp_path, monkeypatch):
+    m, launched = _mgr(tmp_path, monkeypatch)
+    monkeypatch.setattr(tasks, "MAX_PARALLEL", 1)
+    busy = m.add("ocupa", "/x"); assert launched == [busy.id]                           # ocupa o unico slot
+    normal = m.add("normal", "/x"); urgent = m.add("urgente", "/x", priority=1)
+    child = m.add("depois", "/x", deps=[normal.id])
+    busy.status = "done"; m._pump()
+    assert launched[-1] == urgent.id                                                    # prioridade alta passa na frente
+    urgent.status = "done"; m._pump()
+    assert launched[-1] == normal.id                                                    # child ainda espera o normal
+    assert m.dep_state(child) == "wait" and child.status == "queued"
+    normal.status = "done"; m._pump()
+    assert launched[-1] == child.id
+
+def test_broken_dependency_cancels_dependents(tmp_path, monkeypatch):
+    m, launched = _mgr(tmp_path, monkeypatch)
+    a = m.add("a", "/x"); b = m.add("b", "/x", deps=[a.id])
+    a.status = "failed"; m._pump()
+    assert b.status == "canceled" and "dependia" in b.note and b.id not in launched
+
+def test_retry_requeues_failed_task_until_limit(tmp_path, monkeypatch):
+    m, launched = _mgr(tmp_path, monkeypatch)
+    t = m.add("flaky", "/x", max_retries=2)
+    for expected in (1, 2):
+        m._on_finished(t, False)
+        assert t.attempts == expected and t.status == "running" and f"de 3" in t.note             # voltou para a fila e foi relancada
+    m._on_finished(t, False); assert t.status == "failed" and t.attempts == 2                    # acabaram as tentativas
+    u = m.add("cancelada", "/x", max_retries=3); u.status = "canceled"; m._on_finished(u, False); assert u.status == "canceled"

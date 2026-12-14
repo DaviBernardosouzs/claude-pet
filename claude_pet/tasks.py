@@ -88,6 +88,10 @@ class Task:
     max_minutes: int = 0         # 0 = sem limite
     max_cost: float = 0.0        # US$; 0 = sem limite
     note: str = ""               # por que terminou (limite estourado, etc.)
+    priority: int = 0            # 1 = passa na frente na fila
+    deps: list = field(default_factory=list)        # ids de tarefas que precisam terminar bem antes desta
+    max_retries: int = 0         # tentativas extras se falhar
+    attempts: int = 0            # quantas vezes ja rodou
 
     @property
     def stat(self) -> tuple:
@@ -191,25 +195,46 @@ class TaskManager(QObject):
         return len(ok), sum(t.elapsed for t in ok)
 
     # ---- ciclo de vida
-    def add(self, prompt: str, cwd: str, model: str = "", title: str = "", origin: str = "", isolate: bool = False, max_minutes: int = 0, max_cost: float = 0.0) -> Task:
+    def add(self, prompt: str, cwd: str, model: str = "", title: str = "", origin: str = "", isolate: bool = False, max_minutes: int = 0, max_cost: float = 0.0,
+            priority: int = 0, deps: list = None, max_retries: int = 0) -> Task:
         prompt = prompt.strip()
         title = title or " ".join(prompt.split())[:70]
         if model == "auto":
             model = route_model(prompt)
         t = Task(id=uuid.uuid4().hex[:10], title=title, prompt=prompt, cwd=cwd, origin_cwd=cwd,
-                 project=os.path.basename(cwd.rstrip("/")) or cwd, model=model, origin=origin, isolate=isolate, max_minutes=max_minutes, max_cost=max_cost)
+                 project=os.path.basename(cwd.rstrip("/")) or cwd, model=model, origin=origin, isolate=isolate, max_minutes=max_minutes, max_cost=max_cost,
+                 priority=priority, deps=list(deps or []), max_retries=max_retries)
         self.tasks.append(t)
         self._pump()
         return t
 
+    def dep_state(self, t: Task) -> str:
+        """'ok' (pode rodar) | 'wait' (alguma dependencia ainda nao terminou) | 'broken' (uma dependencia falhou ou foi cancelada)."""
+        byid = {x.id: x for x in self.tasks}
+        state = "ok"
+        for d in t.deps:
+            x = byid.get(d)
+            if x is None or x.status in ("failed", "canceled"):
+                return "broken"
+            if x.status != "done":
+                state = "wait"
+        return state
+
     def _pump(self):
+        for t in [t for t in self.tasks if t.status == "queued" and t.deps]:        # dependencia quebrada: nao adianta esperar
+            if self.dep_state(t) == "broken":
+                t.status, t.finished, t.note = "canceled", time.time(), "cancelada: uma tarefa da qual dependia falhou"
         slots = MAX_PARALLEL - len(self.running)
-        for t in [t for t in self.tasks if t.status == "queued"][:max(slots, 0)]:
+        ready = [t for t in self.tasks if t.status == "queued" and self.dep_state(t) == "ok"]
+        ready.sort(key=lambda t: -t.priority)                                          # sort estavel: dentro da mesma prioridade, ordem de chegada
+        for t in ready[:max(slots, 0)]:
             self._launch(t)
         self._save(); self.changed.emit()
 
     def _isolate(self, t: Task):
         """Se outro agente ja mexe neste repositorio (ou voce pediu), roda numa copia isolada (git worktree)."""
+        if t.worktree and os.path.isdir(t.worktree):
+            return                                               # nova tentativa: reaproveita a copia isolada
         top = gitutil.toplevel(t.cwd)
         if not top or not shutil_which_git():
             return
@@ -264,6 +289,11 @@ class TaskManager(QObject):
         else:
             t.status = "done" if ok else "failed"
         t.finished = time.time(); t.result = text[-4000:]
+        if t.status == "failed" and t.attempts < t.max_retries:                      # tenta de novo (so falha de verdade, nunca cancelada nem limite)
+            t.attempts += 1; t.status, t.finished, t.note = "queued", 0.0, f"tentativa {t.attempts + 1} de {t.max_retries + 1}"
+            if r:
+                r.stop(); r.deleteLater()
+            self._save(); self.changed.emit(); self._pump(); return
         if t.before:
             t.after = gitutil.snapshot(t.cwd)
             t.changes = gitutil.changes(t.cwd, t.before, t.after)[:200]

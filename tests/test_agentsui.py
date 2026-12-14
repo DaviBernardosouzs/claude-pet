@@ -68,3 +68,20 @@ def test_region_picker_crops_in_real_pixels(tmp_path):
     pk2 = RegionPicker(shot); pk2.resize(200, 100); pk2.show(); pk2.picked.connect(got.append); pk2.cancelled.connect(lambda: gone.append(1))
     QTest.mouseClick(pk2, Qt.MouseButton.LeftButton, pos=QPoint(50, 50))                                   # clique sem arrastar = cancela
     assert len(got) == 1 and gone == [1]
+
+def test_form_chains_task_with_priority_and_retries(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg")); monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    QApplication.instance() or QApplication([])
+    import importlib, claude_pet.schedules as sch, claude_pet.tasks as tk
+    importlib.reload(sch); importlib.reload(tk)
+    from claude_pet import agentsui
+    importlib.reload(agentsui)
+    from claude_pet.settings import Settings
+    mgr = tk.TaskManager(Settings()); monkeypatch.setattr(mgr, "_launch", lambda t: setattr(t, "status", "running"))
+    panel = agentsui.AgentsPanel(mgr, lambda: str(tmp_path))
+    first = mgr.add("primeira", str(tmp_path))
+    panel.toggle_form(); assert panel.f_after.count() == 2                                      # lista a tarefa em andamento
+    panel.f_after.setCurrentIndex(1); panel.f_prio.setChecked(True); panel.f_retry.setCurrentIndex(2)
+    panel.f_prompt.setPlainText("segunda"); panel.submit_form()
+    second = mgr.tasks[-1]
+    assert second.prompt == "segunda" and second.deps == [first.id] and second.priority == 1 and second.max_retries == 2 and second.status == "queued"
