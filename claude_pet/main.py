@@ -12,6 +12,7 @@ uso: claude-pet [comando]
   uninstall       desfaz o `install`
   watch           vigia leve: abre o pet quando o Claude Code ou o Claude Desktop abrirem (é o que o início automático usa)
   doctor          diagnostica o que falta (Claude Code, conta, hooks, terminal)
+  brain           cerebro local (vault Obsidian): `brain export` exporta a memoria do Claude em notas pequenas, `brain search <texto>`, `brain connect | disconnect | status`
   install-hooks | uninstall-hooks | status    só os hooks do Claude Code
   --version
 """
@@ -46,6 +47,12 @@ def main():
         print(HELP); return
     if arg in ("-V", "--version", "version"):
         print("claude-pet", version()); return
+    if arg == "server-computer" or arg == "computer-server":      # servidor MCP do controle do PC (no pacote autonomo nao ha "python -m")
+        from .computer.server import main as computer_main
+        return computer_main()
+    if arg == "brain":
+        from .brainui import cli
+        return cli(sys.argv[2:])
     if arg == WATCH:
         from .watch import run as watch_run
         return watch_run()
@@ -58,6 +65,10 @@ def main():
     from .settings import Settings
     app = _qt()
     st = Settings.load()
+    from . import i18n
+    i18n.set_lang(st.lang); i18n.install()
+    from . import a11y, privacy
+    privacy.set_demo(st.demo_mode); a11y.install()
     if arg == "setup":
         from .setupui import SetupDialog
         SetupDialog(st).exec(); return
@@ -72,6 +83,9 @@ def main():
     from .pet import Pet
     pet = Pet(cwd=os.environ.get("CLAUDE_PET_CWD") or st.workdir or os.path.expanduser("~"))   # como o claude normal: parte da pasta pessoal
     pet.show()
+    if not st.tour_done:                       # primeira vez: o tour mostra o essencial, uma vez so
+        from PySide6.QtCore import QTimer
+        QTimer.singleShot(1500, pet.start_tour)
     app.aboutToQuit.connect(pet.runner.stop); app.aboutToQuit.connect(pet.tasks.shutdown)      # nao deixa um claude orfao rodando
     sys.exit(app.exec())
 

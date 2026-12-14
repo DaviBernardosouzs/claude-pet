@@ -8,6 +8,10 @@ PATH = pathlib.Path(os.environ.get("XDG_CONFIG_HOME") or pathlib.Path.home() / "
 class Settings:
     accessory: str = "none"      # none | wizard | nightcap | coffee
     theme: str = "claude"        # claude | rosa | azul | verde | roxo | grafite
+    brain_path: str = ""          # pasta do cerebro (vault Obsidian); vazio = ~/Documentos/claude-brain
+    scan_injection: bool = True   # avisa quando um arquivo ou anexo traz ordens escondidas para o Claude (so le arquivos locais)
+    lang: str = "auto"           # idioma da interface: auto | pt | en
+    ui_theme: str = "claude"     # tema da interface: claude | claro | meia-noite | floresta | rosa | grafite (vale ao reiniciar o pet)
     scale: int = 3               # pixels de tela por celula do sprite (2..5)
     walk: bool = True            # anda pela tela
     follow: bool = False         # segue o cursor
@@ -22,6 +26,16 @@ class Settings:
     chrome: bool = True          # liga o Claude in Chrome nos chats do pet
     perm_mode: str = ""           # "" | manual | acceptEdits | plan
     workdir: str = ""            # pasta padrao dos chats; vazio = sua pasta pessoal
+    checkpoints: bool = True      # tira uma foto do projeto antes de cada pedido do chat, para dar para desfazer
+    auto_handoff: bool = False    # passa o bastao sozinho quando o contexto chega a 85%
+    cost_alert: float = 0.0       # US$ por dia: avisa ao passar (0 = desligado)
+    last_greet: str = ""          # dia do ultimo "bom dia"
+    check_updates: bool = True    # avisa quando sai versao nova (consulta o GitHub uma vez por dia)
+    last_update_check: str = ""
+    demo_mode: bool = False       # esconde nome de usuario e pastas (para gravar video)
+    reduce_motion: bool = False   # o bichinho nao anda sozinho
+    recommended_done: bool = False   # ja ofereceu os plugins recomendados
+    tour_done: bool = False      # ja viu o tour de primeira vez
     onboarded: bool = False      # ja passou pelo assistente de primeiros passos
     ask_box: bool = True         # caixa Sim/Nao no bichinho quando o Claude pede permissao
     launch_mode: str = "with-claude"   # with-claude: so abre quando o Claude Code ou o Desktop abrem | login: abre junto com o computador

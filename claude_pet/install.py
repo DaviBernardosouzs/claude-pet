@@ -10,9 +10,14 @@ EVENTS = ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "Post
 TIMEOUTS = {"PermissionRequest": 70}        # espera o Sim/Nao (55 s) antes de devolver ao terminal
 MATCHERS = {"PostToolUse": "Bash"}      # PostToolUse so para Bash (testes); evita um processo por ferramenta
 MARK = "claude_pet/hook.py"
+MARK_EXE = "claude-pet-hook"
 
 def _cmd() -> str:
     """Usa o proprio Python do pet (o hook so usa a biblioteca padrao): funciona em venv, pipx e uv tool."""
+    if getattr(sys, "frozen", False):                  # pacote autonomo: o hook e um executavel pequeno ao lado do app (inicia rapido)
+        from .launch import hook_exe
+        exe = pathlib.Path(hook_exe()).as_posix()
+        return f'"{exe}"' if " " in exe else exe
     py, hook = pathlib.Path(sys.executable).as_posix(), pathlib.Path(HOOK).as_posix()          # barras normais: valem no bash e no Windows
     return f'"{py}" "{hook}"' if " " in py + hook else f"{py} {hook}"
 
@@ -24,7 +29,7 @@ def _save(d):
     SETTINGS.write_text(json.dumps(d, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 def _ours(entry) -> bool:
-    return any(MARK in h.get("command", "") for h in entry.get("hooks", []))
+    return any(MARK in h.get("command", "") or MARK_EXE in h.get("command", "") for h in entry.get("hooks", []))
 
 def install():
     bak = SETTINGS.with_name("settings.json.bak-claude-pet")
@@ -84,6 +89,10 @@ def install_all():
 def uninstall_all():
     uninstall(); system.set_autostart(False); system.remove_menu_entry(); system.stop_watcher()
     print("autostart e entrada no menu removidos")
+    from .launch import FROZEN
+    if FROZEN:
+        import os
+        print(f"Para tirar o app do disco, apague a pasta: {os.path.dirname(sys.executable)}")
 
 def doctor():
     """Diagnostico para quem esta instalando: o que falta para o pet funcionar."""

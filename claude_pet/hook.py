@@ -175,7 +175,11 @@ def maybe_launch_pet():
     import subprocess
     env = dict(os.environ); env["CLAUDE_PET_BY_WATCHER"] = "1"; mark_launched()
     try:
-        if IS_WIN:
+        if getattr(sys, "frozen", False):                     # pacote autonomo: o executavel do pet fica ao lado deste
+            exe = os.path.join(os.path.dirname(sys.executable), "claude-pet-gui.exe" if IS_WIN else "claude-pet")
+            subprocess.Popen([exe], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             **({"creationflags": 0x00000008 | 0x08000000} if IS_WIN else {"start_new_session": True}))
+        elif IS_WIN:
             pyw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
             subprocess.Popen([pyw if os.path.exists(pyw) else sys.executable, "-m", "claude_pet"], env=env, creationflags=0x00000008 | 0x08000000,
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -199,6 +203,8 @@ def main():
         tool = d.get("tool_name", "")
         msg["tool"] = tool
         msg["text"] = describe(tool, d.get("tool_input") or {})
+        if tool == "Read" and isinstance((d.get("tool_input") or {}).get("file_path"), str):
+            msg["path"] = d["tool_input"]["file_path"][:400]          # so no socket local: o pet olha o arquivo no PC, atras de ordens escondidas
     elif ev == "Notification":
         msg["text"] = short(d.get("message", "Preciso de você"), 60)
         msg["kind"] = str(d.get("notification_type", ""))

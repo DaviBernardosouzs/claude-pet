@@ -70,7 +70,12 @@ def launch_pet():
         return                                               # o hook do Claude Code acabou de abrir
     mark_launched()
     env = dict(os.environ); env[PET_ENV] = "1"
-    cmd = [sys.executable, "-m", "claude_pet"]
+    from .launch import FROZEN, pet_cmd
+    cmd = pet_cmd()
+    if FROZEN:
+        subprocess.Popen(cmd, env=env, **({"creationflags": 0x00000008 | 0x08000000} if sys.platform.startswith("win") else {"start_new_session": True}),
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return
     if sys.platform.startswith("win"):
         pyw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
         cmd[0] = pyw if os.path.exists(pyw) else sys.executable

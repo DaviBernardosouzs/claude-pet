@@ -102,7 +102,9 @@ class ClaudeRunner(QObject):
         if self.computer:
             keep = ("XDG_RUNTIME_DIR", "DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS", "XDG_SESSION_TYPE", "QT_QPA_PLATFORM", "HOME", "PATH")
             env = {k: v for k, v in os.environ.items() if k in keep or k.startswith("CLAUDE_PET_")}     # o Claude Code nao repassa tudo aos MCPs
-            cfg = json.dumps({"mcpServers": {"pet-computer": {"command": sys.executable, "args": ["-m", "claude_pet.computer.server"], "env": env}}})
+            from .launch import module_cmd
+            cmd, cargs = module_cmd("claude_pet.computer.server")
+            cfg = json.dumps({"mcpServers": {"pet-computer": {"command": cmd, "args": cargs, "env": env}}})
             args += ["--mcp-config", cfg, "--allowedTools", "mcp__pet-computer"]      # a aprovacao de cada acao e do pet, nao do Claude
         if self.mode:
             args += ["--permission-mode", self.mode]

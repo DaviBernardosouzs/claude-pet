@@ -9,6 +9,9 @@ def _xdg(var, default):
 
 def exec_args() -> list:
     """Como relancar o pet, sem janela de console no Windows."""
+    from .launch import FROZEN, gui_exe
+    if FROZEN:
+        return [gui_exe()]
     if IS_WIN:
         gui = shutil.which("claude-pet-gui")
         if gui:

@@ -1,6 +1,6 @@
 """Chat no estilo do Claude: roda `claude -p` em streaming e renderiza markdown."""
 import os
-from PySide6.QtCore import QEvent, QSize, QTimer, QUrl, Qt, Signal
+from PySide6.QtCore import QEvent, QPoint, QRect, QSize, QTimer, QUrl, Qt, Signal
 from PySide6.QtGui import QPainter, QDesktopServices, QImage, QTextDocument, QKeySequence, QShortcut
 from .settings import Settings
 from PySide6.QtWidgets import QStyle, QStyleOption, QApplication, QHBoxLayout, QLabel, QPushButton, QGridLayout, QInputDialog, QFrame, QStackedWidget, QTextBrowser, QVBoxLayout, QWidget
@@ -58,8 +58,10 @@ class ChatWindow(QWidget):
         self.messages: list[dict] = []
         self.status = ""
         self._stick = True
+        self._detached = False; self._undo = {}; self._ckpt_before = ""; self._resume = None; self._auto_handoff_pending = False
         self.setFixedSize(440, 600)
         self.setStyleSheet(QSS)
+        self.setAcceptDrops(True)                                  # solte uma pasta para trocar de projeto, ou um arquivo para anexar
 
         # cabecalho
         title = QLabel("Claude"); title.setObjectName("title")
@@ -96,6 +98,7 @@ class ChatWindow(QWidget):
         from PySide6.QtWidgets import QFrame
         box = QFrame(); box.setObjectName("composer")
         self.input = Composer(); self.input.setPlaceholderText("Responder…  (Ctrl+Enter: segundo plano)")
+        self.input.setAcceptDrops(False)                          # o drop sobe para a janela (o campo colaria o caminho como texto)
         self.input.setFixedHeight(40); self.input.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.send_b = QPushButton(); self.send_b.setIcon(icons.icon("send", "#ffffff", 17, 2.2)); self.send_b.setIconSize(QSize(17, 17)); self.send_b.setObjectName("send"); self.send_b.setFixedSize(30, 30)
         self.send_b.setCursor(Qt.CursorShape.PointingHandCursor); self.send_b.setEnabled(False)
@@ -208,6 +211,10 @@ class ChatWindow(QWidget):
             sc = QShortcut(QKeySequence(seq), self); sc.setContext(Qt.ShortcutContext.WindowShortcut); sc.activated.connect(fn)
         self.input.delegate.connect(self._delegate_input); self.input.submit.connect(self._send); self.send_b.clicked.connect(self._send_or_stop)
         self.input.textChanged.connect(self._on_text)
+        from . import drafts
+        self._draft_t = QTimer(self, singleShot=True, interval=700); self._draft_t.timeout.connect(lambda: drafts.save(self.runner.cwd, self.input.toPlainText()))
+        self.input.textChanged.connect(self._draft_t.start)
+        QTimer.singleShot(0, lambda: (not self.input.toPlainText()) and self.input.setPlainText(drafts.load(self.runner.cwd)))
         runner.delta.connect(self._on_delta); runner.tool.connect(self._on_tool)
         runner.started.connect(self._on_started); runner.finished.connect(self._on_finished)
 
@@ -222,6 +229,8 @@ class ChatWindow(QWidget):
         self.ctx_bar.set_pct(pct); self._label()
         if pct >= 85 and self._warned < 2:
             self._warned = 2; self._show_warn(pct, urgent=True)
+            if self.settings.auto_handoff:
+                self._auto_handoff_pending = True
         elif pct >= 70 and self._warned < 1:
             self._warned = 1; self._show_warn(pct, urgent=False)
 
@@ -277,6 +286,7 @@ class ChatWindow(QWidget):
     def attach(self, kind: str, ref: str, label: str, sub: str = ""):
         """ref = trecho que entra no prompt ('o arquivo `/x`', 'o texto abaixo: ...')."""
         self.att = {"kind": kind, "ref": ref, "label": label, "sub": sub}
+        self._scan_attachment(kind, ref)
         self.att_name.setText(label if len(label) <= 46 else label[:45] + "…"); self.att_sub.setText(sub)
         self._thumb(kind, ref)
         for lab, k in GH_ACTIONS.items():                 # botoes do GitHub so aparecem para issue/PR
@@ -375,7 +385,7 @@ class ChatWindow(QWidget):
         self.mode_b.setText(short({v: l for v, l, _ in self.MODES}.get(eff, eff)) + (" ⚠" if eff == "bypassPermissions" else "") + " ▾")
         self.mode_b.setProperty("danger", "true" if eff == "bypassPermissions" else "false"); self.mode_b.style().unpolish(self.mode_b); self.mode_b.style().polish(self.mode_b)
         self.mode_b.setToolTip("Modo de aprovação: " + {v: d for v, _, d in self.MODES}.get(eff, "") + "  (Shift+Tab alterna)")
-        self.chrome_b.setText("Chrome")
+        self.chrome_b.setText("Chrome"); self.chrome_b.setIcon(icons.icon("globe", render.ACCENT if r.chrome else render.MUTED, 15)); self.chrome_b.setIconSize(QSize(15, 15))
         self.chrome_b.setProperty("on", "true" if r.chrome else "false"); self.chrome_b.style().unpolish(self.chrome_b); self.chrome_b.style().polish(self.chrome_b)
         self.chrome_b.setToolTip("Claude in Chrome ligado: ele pode abrir e pesquisar em abas do seu Chrome" if r.chrome else "Claude in Chrome desligado")
 
@@ -584,7 +594,7 @@ class ChatWindow(QWidget):
     def open_session(self, project, session):
         self._hide_changes(); self.runner.stop()
         self.runner.cwd = project.cwd; self.runner.session_id = session.id
-        self.messages = history.load_messages(session.path)
+        self.messages = history.load_messages(session.path); self._undo = {}
         self.status = ""; self._enter_chat(); self._label(); self._render(); self.input.setFocus()
 
     def terminal_in(self, project):
@@ -594,7 +604,7 @@ class ChatWindow(QWidget):
     def new_chat_in(self, project):
         self._hide_changes(); self.runner.stop()
         self.runner.cwd = project.cwd; self.runner.session_id = None
-        self.messages.clear(); self.status = ""; self._enter_chat(); self._label(); self._render(); self.input.setFocus()
+        self.messages.clear(); self._undo = {}; self.status = ""; self._enter_chat(); self._label(); self._render(); self.input.setFocus()
 
     def open_memory(self, title: str, path: str):
         body = history.read_memory(path)
@@ -604,8 +614,17 @@ class ChatWindow(QWidget):
         self.stack.setCurrentIndex(0); self._stick = False; self._render(); self.view.verticalScrollBar().setValue(0)
 
     def _anchor(self, url: QUrl):
-        if url.toString().startswith("pet:copy:"):
-            self._copy_message(int(url.toString().split(":")[-1]))
+        u = url.toString()
+        if u.startswith("pet:copy:"):
+            self._copy_message(int(u.split(":")[-1]))
+        elif u.startswith("pet:copyu:"):
+            self._copy_message(int(u.split(":")[-1]))
+        elif u.startswith("pet:undo:"):
+            self._undo_turn(int(u.split(":")[-1]))
+        elif u == "pet:resume":
+            self._resume_open()
+        elif u.startswith("pet:edit:"):
+            self._edit_message(int(u.split(":")[-1]))
         elif url.scheme() == "pet":
             self._enter_chat(); self._render()
         else:
@@ -631,7 +650,16 @@ class ChatWindow(QWidget):
         elif not self._collapsed:
             self.toggle_minimize()
 
+    def _edit_message(self, i: int):
+        """Poe o texto da sua mensagem de volta na caixa para voce ajustar e reenviar (a conversa nao e apagada)."""
+        if 0 <= i < len(self.messages) and self.messages[i]["role"] == "user":
+            self.input.setPlainText(self.messages[i]["text"]); self.input.setFocus()
+            cur = self.input.textCursor(); cur.movePosition(cur.MoveOperation.End); self.input.setTextCursor(cur)
+            self.toast.show_msg("Ajuste e envie de novo", ms=1800)
+
     def _copy_message(self, i: int):
+        if 0 <= i < len(self.messages) and self.messages[i]["role"] == "user":
+            QApplication.clipboard().setText(self.messages[i]["text"]); self.toast.show_msg("Mensagem copiada", ms=1800); return
         if 0 <= i < len(self.messages) and self.messages[i]["role"] == "assistant":
             QApplication.clipboard().setText("\n\n".join(t for k, t in self.messages[i]["parts"] if k == "text").strip())
             self.toast.show_msg("Resposta copiada", ms=1800)
@@ -675,6 +703,8 @@ class ChatWindow(QWidget):
 
     # ---- janela: minimizar / maximizar (a base fica no lugar, perto do bichinho)
     def _resize_anchored(self, w: int, h: int):
+        if self._detached:
+            return                                      # janela comum: o tamanho e da pessoa (e do sistema)
         bottom = self.y() + self.height()
         scr = QApplication.screenAt(self.geometry().center()) or QApplication.primaryScreen()
         g = scr.availableGeometry()
@@ -756,6 +786,17 @@ class ChatWindow(QWidget):
             return
         if text.startswith("!") and len(text) > 1 and "\n" not in text:
             self.input.clear(); self.run_shell(text[1:].strip()); return
+        if text.lower().startswith("/cerebro"):
+            self.input.clear(); self._brain_command(text[8:].strip()); return
+        from . import secrets_scan
+        leaks = secrets_scan.scan(text)
+        if leaks:
+            from PySide6.QtWidgets import QMessageBox
+            kinds = ", ".join(sorted({k for k, _v, _n in leaks}))
+            r = QMessageBox.warning(self, "Parece haver um segredo", f"Sua mensagem parece conter: {kinds}.\n\nEla seria enviada ao Claude (e fica no histórico). Enviar mesmo assim?",
+                                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
+            if r != QMessageBox.StandardButton.Yes:
+                return
         self.input.clear(); self._maybe_offer_save(text)
         self._send_text(self._compose_with_attachment(text), shown=text + (f"  📎 {self.att['label']}" if self.att else ""))
 
@@ -841,11 +882,12 @@ class ChatWindow(QWidget):
         self.messages.append({"role": "user", "text": shown})
         self.messages.append({"role": "assistant", "parts": []})
         self._first = True; self._stick = True
+        self._ckpt_before = gitutil.snapshot(self.runner.cwd) if self.settings.checkpoints else ""      # ponto de restauracao do chat
         self.runner.ask(prompt)
         self._render()
 
     def new_chat(self):
-        self._hide_changes(); self.runner.reset(); self.messages.clear(); self.status = ""; self.ctx_bar.set_pct(0); self._warned = 0; self.warn_box.hide(); self._enter_chat(); self._label(); self._render()
+        self._hide_changes(); self.runner.reset(); self.messages.clear(); self._undo = {}; self.status = ""; self.ctx_bar.set_pct(0); self._warned = 0; self.warn_box.hide(); self._enter_chat(); self._label(); self._render()
 
     # ---- eventos do claude
     def _cur(self):
@@ -874,7 +916,68 @@ class ChatWindow(QWidget):
             parts.append(("text", s))
         self._schedule()
 
+    def _take_checkpoint(self):
+        before = getattr(self, "_ckpt_before", ""); self._ckpt_before = ""
+        if not before or not self.messages:
+            return
+        after = gitutil.snapshot(self.runner.cwd); ch = [c for c in gitutil.changes(self.runner.cwd, before, after)]
+        if ch:
+            self._undo[len(self.messages) - 1] = {"before": before, "after": after, "changes": ch}
+
+    def _undo_turn(self, i: int):
+        from PySide6.QtWidgets import QMessageBox
+        d = self._undo.get(i)
+        if not d or self.runner.busy:
+            return
+        todo, skipped = gitutil.undo_plan(self.runner.cwd, d["before"], d["after"], d["changes"])
+        names = "\n".join(("  • " + p) for p, _b in todo[:12]) + ("\n  …" if len(todo) > 12 else "")
+        msg = f"Desfazer a última resposta restaura {len(todo)} arquivo(s):\n{names}\n" + (f"\n{len(skipped)} ficam como estão (você mexeu depois, ou são sensíveis)." if skipped else "")
+        if not todo:
+            self.toast.show_msg("Nada para desfazer: você já alterou esses arquivos depois", ms=3500); return
+        if QMessageBox.question(self, "Desfazer", msg, QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
+            return
+        ok, n, err = gitutil.undo_apply(self.runner.cwd, todo)
+        self.toast.show_msg(f"Desfeito: {n} arquivo(s) restaurado(s)" if ok else f"Não consegui desfazer: {err}", ms=3500)
+        if ok:
+            self._undo.pop(i, None); self._render()
+
+    def open_workflow(self):
+        """Janela com o workflow desta conversa (passos, ferramentas, arquivos) e botoes para copiar como Mermaid ou salvar como pagina HTML."""
+        from PySide6.QtWidgets import QDialog, QFileDialog, QHBoxLayout, QPushButton, QTextBrowser, QVBoxLayout
+        from . import workflow
+        turns = workflow.build(self.messages)
+        d = QDialog(self); d.setWindowTitle("Workflow da conversa"); d.resize(520, 560)
+        view = QTextBrowser(); view.setHtml(workflow.to_qt_html(turns, render.BG, render.PANEL, render.TEXT, render.MUTED, render.ACCENT))
+        cp = QPushButton("Copiar como Mermaid"); sv = QPushButton("Salvar como página HTML"); cl = QPushButton("Fechar")
+        cp.clicked.connect(lambda: (QApplication.clipboard().setText(workflow.to_mermaid(turns)), self.toast.show_msg("Mermaid copiado", ms=2000)))
+        def save():
+            path, _ = QFileDialog.getSaveFileName(d, "Salvar workflow", "workflow-da-conversa.html", "HTML (*.html)")
+            if path:
+                history.pathlib.Path(path).write_text(workflow.to_html_page(turns), encoding="utf-8"); self.toast.show_msg("Workflow salvo", ms=2000)
+        sv.clicked.connect(save); cl.clicked.connect(d.accept)
+        row = QHBoxLayout(); row.addWidget(cp); row.addWidget(sv); row.addStretch(); row.addWidget(cl)
+        lay = QVBoxLayout(d); lay.addWidget(view); lay.addLayout(row); d.exec()
+
+    def _resume_card(self):
+        from . import resume
+        try:
+            self._resume = resume.last_context(self.runner.cwd) if not self.messages else None
+        except Exception:
+            self._resume = None
+
+    def _resume_open(self):
+        for p in history.projects():
+            if p.cwd == self.runner.cwd and p.sessions:
+                self.open_session(p, max(p.sessions, key=lambda s: s.mtime)); return
+
     def _on_finished(self, ok: bool):
+        if ok:
+            self._take_checkpoint()
+        elif getattr(self, "_ckpt_before", ""):
+            self._take_checkpoint()
+        if ok and getattr(self, "_auto_handoff_pending", False):
+            self._auto_handoff_pending = False
+            self.toast.show_msg("Contexto quase cheio: passando o bastão sozinho…", ms=3000); QTimer.singleShot(400, self.handoff)
         self.status = "" if ok else "Interrompido"; self._activity = ""; self.ctx_bar.set_busy(False)
         if ok and (self._collapsed or not self.isVisible()):
             self._unread = True
@@ -912,18 +1015,107 @@ class ChatWindow(QWidget):
             img.setDevicePixelRatio(dpr)
             doc.addResource(QTextDocument.ResourceType.ImageResource, QUrl(name), img)
 
+    # ---- 1.1: janela comum, soltar pasta, rascunho
+    def set_detached(self, on: bool):
+        """Janela comum: aparece na barra de tarefas, tem moldura do sistema e dá para redimensionar livremente."""
+        if on == self._detached:
+            return
+        self._detached = on; vis = self.isVisible(); geo = self.geometry()
+        if on:
+            self.setWindowFlags(Qt.WindowType.Window); self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, False)
+            self.setMinimumSize(380, 460); self.setMaximumSize(16777215, 16777215); self.resize(geo.size())
+        else:
+            self.setWindowFlags(Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint)
+            self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True); self.setMinimumSize(0, 0); self.setFixedSize(440, 600)
+        if vis:
+            self.show(); self.move(geo.topLeft())
+
+    def dragEnterEvent(self, e):
+        if e.mimeData().hasUrls():
+            e.acceptProposedAction()
+
+    def dropEvent(self, e):
+        import os
+        paths = [u.toLocalFile() for u in e.mimeData().urls() if u.isLocalFile()]
+        if len(paths) == 1 and os.path.isdir(paths[0]):
+            from types import SimpleNamespace
+            self.new_chat_in(SimpleNamespace(cwd=paths[0])); self.toast.show_msg("Projeto: " + (os.path.basename(paths[0]) or paths[0]), ms=2600)
+        elif paths:
+            p = paths[0]; self.attach("arquivo", f"o arquivo `{p}` (leia com a ferramenta Read)", os.path.basename(p), "arquivo")
+        e.acceptProposedAction()
+
+    def _scan_attachment(self, kind: str, ref: str):
+        """Anexo com ordens escondidas para o Claude (injecao de prompt): avisa antes de enviar."""
+        if not self.settings.scan_injection:
+            return
+        from . import injection
+        found = injection.scan_text(ref if kind in ("texto", "imagem") else "")
+        if kind in ("arquivo", "pasta"):
+            import re as _re
+            m = _re.search(r"`([^`]+)`", ref)
+            found = injection.scan_file(m.group(1)) if m else []
+        if found:
+            self.toast.show_msg("Cuidado: este anexo tem texto que parece dar ordens ao Claude (" + injection.summary(found) + "). Revise antes de enviar.", ms=9000)
+
+    def _brain_command(self, q: str):
+        """`/cerebro termo`: acha as notas do cerebro local que casam e anexa so os trechos (poucos tokens)."""
+        from .brainui import open_brain
+        if not q:
+            self.toast.show_msg("Use: /cerebro e o que procura", ms=2500); return
+        hits = open_brain(self.settings).search(q, limit=3)
+        if not hits:
+            self.toast.show_msg("Nada encontrado no cérebro", ms=2500); self.input.setPlainText("/cerebro " + q); return
+        ctx = "\n\n".join(f"### {h['title']} ({h['path']})\n{h['snippet']}" for h in hits)
+        self.attach("texto", f"o texto abaixo (trechos do meu cérebro local sobre «{q}»):\n\n{ctx}", f"Cérebro: {q[:28]}", f"{len(hits)} notas")
+        self.input.setPlainText(f"Com base nesses trechos, responda: {q}"); self.input.setFocus(); self.input.selectAll()
+
+    def tour_rects(self) -> dict:
+        """Retangulos (em coordenadas da tela) que o tour destaca."""
+        def g(w):
+            return QRect(w.mapToGlobal(QPoint(0, 0)), w.size())
+        chips = g(self.model_b).united(g(self.cap_b))
+        return {"chat": self.frameGeometry(), "chips": chips, "input": g(self.input.parentWidget() or self.input), "menu": g(self.hist_b)}
+
+    def _register_bubbles(self) -> dict:
+        """Desenha cada mensagem do usuario num balao de cantos bem arredondados (o Qt nao arredonda tabela de HTML) e o entrega ao documento."""
+        from PySide6.QtCore import QRect, QRectF
+        from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPixmap
+        doc = self.view.document(); dpr = max(1.0, self.devicePixelRatioF())
+        maxw = max(160, min(int(self.view.viewport().width() * 0.84), 520) - 8)
+        f = QFont("Inter"); f.setPixelSize(14); fm = QFontMetrics(f)
+        padx, pady, out = 16, 11, {}
+        flags = Qt.TextFlag.TextWordWrap | Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop
+        for i, m in enumerate(self.messages):
+            if m["role"] != "user":
+                continue
+            text = m["text"]
+            r = fm.boundingRect(QRect(0, 0, maxw - 2 * padx, 100000), flags, text)
+            w, h = min(maxw, r.width() + 2 * padx + 2), r.height() + 2 * pady
+            pm = QPixmap(int(w * dpr), int(h * dpr)); pm.setDevicePixelRatio(dpr); pm.fill(Qt.GlobalColor.transparent)
+            p = QPainter(pm); p.setRenderHint(QPainter.RenderHint.Antialiasing); p.setRenderHint(QPainter.RenderHint.TextAntialiasing)
+            path = QPainterPath(); path.addRoundedRect(QRectF(0, 0, w, h), min(20, h / 2), min(20, h / 2))
+            p.fillPath(path, QColor(render.PANEL)); p.setPen(QColor(render.TEXT)); p.setFont(f)
+            p.drawText(QRect(padx, pady, w - 2 * padx, h - 2 * pady), flags, text); p.end()
+            name = f"ubub{i}"
+            doc.addResource(QTextDocument.ResourceType.ImageResource, QUrl(name), pm)
+            out[i] = (name, w, h)
+        return out
+
     def _render(self):
         self._register_logo()
         sb = self.view.verticalScrollBar(); pos = sb.value()
         if self.doc is not None:
             self.view.setHtml(f'<body style="background-color:{render.BG}">{self.doc}</body>'); return
-        self.view.setHtml(render.conversation_html(self.messages, self.status, self.runner.busy) if self.messages else render.welcome_html())
+        self._resume_card() if not self.messages else None
+        self.view.setHtml(render.conversation_html(self.messages, self.status, self.runner.busy, self._register_bubbles(), {i: len(d["changes"]) for i, d in self._undo.items()}) if self.messages else render.welcome_html(getattr(self, "_resume", None)))
         sb.setValue(sb.maximum() if self._stick else pos)
         self._place_suggestions(); QTimer.singleShot(0, self._place_suggestions)
 
     def eventFilter(self, obj, ev):
         if obj is self.view.viewport() and ev.type() == QEvent.Type.Resize:
             QTimer.singleShot(0, self._place_suggestions)
+            if self.messages and self.doc is None:
+                QTimer.singleShot(60, self._render)               # os baloes quebram o texto conforme a largura
         return super().eventFilter(obj, ev)
 
     def _place_suggestions(self):
