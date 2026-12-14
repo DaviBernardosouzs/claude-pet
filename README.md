@@ -1,4 +1,10 @@
-# claude-pet
+<p align="center">
+  <img src="docs/hero.png" alt="O mascote do claude-pet trabalhando num notebook" width="640">
+</p>
+
+<h1 align="center">claude-pet</h1>
+
+<p align="center">O mascote do seu Claude Code, no desktop.<br>Linux · macOS · Windows</p>
 
 Mascote do Claude Code que anda pela base da tela, te segue, mostra o que o seu Claude está fazendo e abre um chat, agentes agendados e mais.
 Projeto **não oficial**, sem vínculo com a Anthropic.
