@@ -1,6 +1,6 @@
 [project]
 name = "claude-pet"
-version = "0.1.0"
+version = "1.0.1"
 description = "Mascote do Claude Code andando pela tela, com mini chat do Claude"
 license = "MIT"
 license-files = ["LICENSE"]

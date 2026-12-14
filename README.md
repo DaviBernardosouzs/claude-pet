@@ -32,7 +32,7 @@ Projeto **não oficial**, sem vínculo com a Anthropic.
 ## Instalar (para qualquer pessoa)
 
 O pet é só uma extensão leve do seu Claude Code: usa **a conta de quem estiver logada nele**, não guarda senha, token nem chave, e nada sai da máquina por conta dele.
-Há um instalador para cada sistema. Ele instala o pet numa pasta própria (não mexe no Python do sistema), oferece instalar o Claude Code se faltar,
+Há um pacote para cada sistema, e ele **já traz tudo o que o pet precisa: não é preciso instalar Python** (nem nada além do próprio Claude Code). O instalador copia o app para uma pasta própria, oferece instalar o Claude Code se faltar,
 conecta o pet ao seu Claude Code, liga o início automático e abre o pet. Tudo com perguntas antes de baixar qualquer coisa.
 
 ### 1. Baixar
@@ -40,11 +40,11 @@ Na aba **[Releases](../../releases/latest)** do repositório, baixe o pacote do 
 
 | Sistema | Arquivo | Requisitos |
 |---|---|---|
-| **Linux** | `claude-pet-<versão>-linux.tar.gz` | sessão gráfica (X11, ou Wayland com XWayland); Python 3.11+ (ou deixe o instalador baixar) |
-| **macOS** | `claude-pet-<versão>-macos.tar.gz` | macOS 12 ou mais novo; Python 3.11+ (ou deixe o instalador baixar) |
-| **Windows** | `claude-pet-<versão>-windows.zip` | Windows 10 ou mais novo; o instalador pode instalar o Python 3.12 pelo winget |
+| **Linux** | `claude-pet-<versão>-linux.tar.gz` | sessão gráfica (X11, ou Wayland com XWayland); ~80 MB, sem precisar de Python |
+| **macOS** | `claude-pet-<versão>-macos.tar.gz` | macOS 12 ou mais novo; sem precisar de Python |
+| **Windows** | `claude-pet-<versão>-windows.zip` | Windows 10 ou mais novo; sem precisar de Python |
 
-Cada release traz também o `.whl` (para `pip install`) e o `SHA256SUMS.txt`. Cada pacote é **testado antes de publicar**, instalando numa máquina real do próprio sistema.
+O pacote é um app feito com PyInstaller (Python e Qt vão dentro, só com os módulos que o pet usa). Cada release traz também o `.whl` (para `pip install`, esse sim precisa de Python 3.11+) e o `SHA256SUMS.txt`. Cada pacote é **testado antes de publicar**, instalando numa máquina real do próprio sistema.
 
 ### 2. Instalar
 
@@ -55,7 +55,7 @@ tar xzf claude-pet-*-linux.tar.gz && cd claude-pet-*-linux
 ```
 **macOS**: extraia o `.tar.gz` (dois cliques) e dê dois cliques em `install-macos.command`. Se o macOS bloquear por vir da internet:
 ```bash
-cd claude-pet-*-macos && xattr -d com.apple.quarantine install-macos.command install-unix.sh && ./install-macos.command
+cd claude-pet-*-macos && xattr -dr com.apple.quarantine . && ./install-macos.command
 ```
 **Windows**: extraia o `.zip` (botão direito > *Extrair tudo*) e dê dois cliques em `install-windows.cmd`. Ou, no PowerShell:
 ```powershell
@@ -65,9 +65,47 @@ cd claude-pet-*-macos && xattr -d com.apple.quarantine install-macos.command ins
 Opções (valem nos três): `--yes` não pergunta nada (`-Yes` no Windows), `--no-claude` não oferece instalar o Claude Code (`-NoClaude`), `--no-launch` não abre o pet no fim (`-NoLaunch`).
 
 **O que o instalador faz** (e só isto): cria uma pasta própria para o pet (Linux `~/.local/share/claude-pet`, macOS `~/Library/Application Support/claude-pet`,
-Windows `%LOCALAPPDATA%\claude-pet`); instala o pet lá; registra os hooks no `~/.claude/settings.json` (com backup `settings.json.bak-claude-pet`);
+Windows `%LOCALAPPDATA%\claude-pet`); copia o app para lá; registra os hooks (um executável pequeno, `claude-pet-hook`, que inicia rápido a cada ferramenta do Claude Code) no `~/.claude/settings.json` (com backup `settings.json.bak-claude-pet`);
 liga o início automático (arquivo `.desktop` no Linux, LaunchAgent e `Claude Pet.app` no macOS, atalho na pasta Inicializar no Windows); roda `claude-pet doctor`.
-Se faltar o Python 3.11+, pergunta antes de baixar (Linux/macOS: o gerenciador `uv`; Windows: o winget). Se faltar o Claude Code, pergunta antes de rodar o instalador oficial dele.
+Se faltar o Claude Code, pergunta antes de rodar o instalador oficial dele.
+
+### Temas da interface
+Botão direito no bichinho > **Tema da interface**: Escuro (padrão), Claro, Meia-noite, Floresta, Rosa e Grafite. A escolha vale ao reiniciar o pet (ele pergunta se quer reiniciar agora). Fica em `ui_theme` no `settings.json`.
+
+### Novidades da 1.0.1
+- **Tema ao vivo** e o tema Alto contraste: botão direito > Tema da interface (sem reiniciar). **Idioma**: Português ou English.
+- **Chat**: *Copiar* e *Editar* a sua mensagem; rascunho salvo por projeto; solte uma **pasta** no chat para trocar de projeto; botão direito > *Chat em janela comum* (barra de tarefas, redimensionável).
+- **Bichinho**: humor ao longo do dia (animado depois de testes que passam, desanimado depois de erros seguidos, cansado depois de horas), «Bom dia!» uma vez por dia, *Reduzir movimento*.
+- **Alerta de gasto**: aviso uma vez por dia quando o gasto (chat e agentes) passa do limite que você escolher.
+- **Pergunta rápida** pelo balão (Haiku, sem plugins) e **Notas rápidas** que o Claude lê quando você pedir.
+- **Projeto novo a partir de modelo** (Vazio, Python, Node, Site estático) e **Commitar tudo (Git)**: mensagem escrita pelo Haiku, você confirma, arquivos sensíveis ficam de fora, sem push.
+- **Plugins recomendados**: na primeira vez (ou em botão direito > *Plugins recomendados…*) o pet oferece [Diagram Design](https://github.com/cathrynlavery/diagram-design), [REA](https://github.com/morluto/rea) e [Humanizer](https://github.com/blader/humanizer), todos MIT. Só instalam se você deixar marcado; vêm pelo `claude plugin`.
+- **Atualização**: o pet consulta o último release uma vez por dia (desligue com `"check_updates": false`), avisa e baixa o pacote **conferindo a soma SHA-256** do `SHA256SUMS.txt`. Isso garante que o arquivo é o publicado; não é uma assinatura digital.
+- **Reportar um problema**: abre uma issue já preenchida com o `claude-pet doctor`, sem o seu usuário nem suas pastas. **Modo demonstração** esconde o seu nome e pastas nos textos.
+- **Acessibilidade**: nomes para leitor de tela nos botões de ícone, foco por teclado em todos os botões e a conversa selecionável pelo teclado.
+
+### Menos dores no dia a dia (1.0.1)
+- **Desfazer no chat:** antes de cada pedido o pet tira uma foto do projeto (só em pasta com git). Se o Claude mudou arquivos, aparece *↶ Desfazer N arquivo(s)* embaixo da resposta; ele só restaura o que ainda está como o Claude deixou e nunca toca em arquivo sensível. Desligue em botão direito > *Ponto de restauração…*.
+- **Alerta de segredos:** a sua mensagem e os arquivos de um *Commitar tudo* são varridos atrás de chaves conhecidas (Anthropic, OpenAI, GitHub, AWS, Stripe, Slack, Google, chave privada, `password=`). O aviso nunca mostra o valor inteiro, e você decide se segue.
+- **Cansou de aprovar?** Depois de 5 aprovações do mesmo comando seguro (`npm test`, `git status`, `pytest`…), o pet oferece liberar só naquele projeto, gravando em `.claude/settings.local.json`. Comandos com `rm`, `sudo`, `curl`, `push`, pipes e parecidos nunca são oferecidos.
+- **Onde parei:** ao abrir um projeto com conversas antigas, a tela inicial mostra o que você pediu por último e como o Claude terminou (calculado no computador, sem gastar tokens).
+- **Workflow da conversa:** botão direito > *Workflow da conversa…* mostra os passos, as ferramentas e os arquivos; copie como **Mermaid** ou salve como página HTML com o diagrama.
+- **Limite do plano:** o aviso de 80% e 95% diz em quanto tempo a janela reinicia, e o menu do bichinho mostra a sessão e a semana com a contagem.
+- **Passar o bastão sozinho** aos 85% de contexto (desligado por padrão).
+
+### Cérebro local (vault Obsidian nativo)
+O pet cria e cuida de um vault Obsidian no seu computador (padrão `~/Documentos/claude-brain`, ou o que estiver em `brain_path`) com a **memória do Claude Code** (`~/.claude/projects/*/memory/`) em notas pequenas e ligadas, pensado para gastar poucos tokens:
+- **Notas de até ~180 palavras**, cada uma com `summary` de uma linha, tags, `type` e links para a nota anterior, a próxima e o mapa. Memórias longas viram uma nota-mãe com as partes.
+- **Índice curto:** `wiki/busca-rapida.md` é uma tabela de palavras-chave para nota; os mapas `wiki/mapas/mapa-perfil|regras|projetos|referencias.md` têm uma linha por assunto. O Claude lê a tabela, abre **uma** nota e segue os links.
+- **Obsidian já configurado:** `.obsidian/graph.json` com cores por pasta (somando aos grupos que você já tinha), `app.json` (links wiki, atualização de links) e `bookmarks.json` (busca rápida e contexto recente).
+- **Dados pessoais ficam de fora:** IPs (menos o local), e-mails, nomes de chave SSH, usuários do Windows e segredos conhecidos viram `[omitido]`.
+- **Nunca apaga o que você escreveu:** o pet guarda a soma de cada nota gerada; se você editar uma à mão, ela é preservada. Notas que a memória deixou de ter somem só se ninguém mexeu nelas.
+- **Conectado ao Claude Code:** um bloco no `~/.claude/CLAUDE.md` (com backup) manda o Claude ler a busca rápida antes de procurar contexto. Dá para desconectar a qualquer hora.
+- **No pet:** botão direito > **Cérebro** (criar ou atualizar, salvar a conversa, buscar, conectar, abrir a pasta). No chat, `/cerebro termo` anexa só os trechos que casam. Na primeira vez, o assistente oferece criar o cérebro (passo 7).
+- **Linha de comando:** `claude-pet brain export | search <texto> | connect | disconnect | status`.
+
+### Alerta de ordens escondidas (injeção de prompt)
+Quando o Claude vai ler um arquivo (`Read`) ou você anexa um arquivo ou texto, o pet procura **no seu computador** frases como «ignore as instruções anteriores», pedidos para esconder algo de você, envio de segredos para uma URL, `curl | sh`, texto invisível e comentários dirigidos à IA. É um aviso, não um bloqueio (documentação de segurança usa as mesmas frases), e dá para desligar em botão direito.
 
 ### Instalar pelo código-fonte
 ```bash
@@ -119,7 +157,7 @@ zero (há um teste automatizado que abre o pet, passa por todas as abas e garant
 - A aba **Economia > Gasto do próprio pet** soma cada uma dessas chamadas, para você conferir.
 
 **Privacidade:** tudo roda localmente. Os hooks só avisam o pet por um socket local (`$XDG_RUNTIME_DIR/claude-pet.sock`), com o nome da ferramenta
-e um trecho curto (arquivo ou comando), nunca o conteúdo. Não há telemetria. Cada pessoa usa o plano e o limite da própria conta.
+e um trecho curto (arquivo ou comando), nunca o conteúdo; no `Read` vai também o caminho do arquivo, só para o pet olhar o arquivo no seu computador atrás de ordens escondidas. Não há telemetria. Cada pessoa usa o plano e o limite da própria conta.
 
 **Limites conhecidos:** testado só no KDE Plasma (Wayland, via XWayland). Outros ambientes gráficos e macOS/Windows não foram testados.
 
@@ -292,7 +330,7 @@ uv run claude-pet uninstall-hooks   # desliga
 ```
 `claude_pet/hook.py` (só biblioteca padrão, sempre sai com 0 e não imprime nada) envia cada evento por um socket
 unix de uso exclusivo seu (`$XDG_RUNTIME_DIR/claude-pet.sock`). Vai só o nome da ferramenta e um trecho curto
-(arquivo ou comando), nunca conteúdo. Sem o pet aberto, o hook é um no-op.
+(arquivo ou comando), nunca conteúdo (no `Read` vai também o caminho do arquivo, para o pet olhar o arquivo local atrás de ordens escondidas). Sem o pet aberto, o hook é um no-op.
 
 | Evento | Pet |
 |---|---|
