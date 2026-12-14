@@ -98,6 +98,50 @@ def merge(top: str, branch: str, message: str):
     git(top, "merge", "--abort")
     return False, ("conflito ao mesclar" if "CONFLICT" in out + err else (err or out).strip().splitlines()[-1] if (err or out).strip() else "falhou")[:300]
 
+def _blob(top: str, tree: str, path: str) -> str:
+    rc, out, _ = git(top, "rev-parse", "--verify", "-q", f"{tree}:{path}")
+    return out.strip() if rc == 0 else ""
+
+def _current_blob(top: str, path: str) -> str:
+    full = os.path.join(top, path)
+    if not os.path.isfile(full):
+        return ""
+    rc, out, _ = git(top, "hash-object", "--", path)
+    return out.strip() if rc == 0 else ""
+
+def undo_plan(cwd: str, before: str, after: str, changes: list) -> tuple:
+    """Para desfazer o que um agente fez: -> (reverter, conflitos). So reverte o arquivo se ele ainda esta exatamente como o agente o deixou;
+    se voce mexeu depois, vai para os conflitos e nao e tocado."""
+    top = toplevel(cwd); todo, skipped = [], []
+    for c in changes:
+        p = c["path"]
+        if is_sensitive(p):
+            skipped.append((p, "arquivo sensível: o pet não mexe")); continue
+        b, a, now = _blob(top, before, p), _blob(top, after, p), _current_blob(top, p)
+        if now != a:
+            skipped.append((p, "você alterou depois do agente")); continue
+        todo.append((p, b))
+    return todo, skipped
+
+def undo_apply(cwd: str, todo: list) -> tuple:
+    """Restaura cada arquivo ao estado de antes do agente (ou apaga o que ele criou). -> (ok, quantos, erro)"""
+    top = toplevel(cwd); n = 0
+    for p, blob in todo:
+        full = os.path.join(top, p)
+        try:
+            if blob:
+                rc, out, err = git(top, "cat-file", "blob", blob)
+                if rc: return False, n, err.strip()[:200]
+                os.makedirs(os.path.dirname(full), exist_ok=True)
+                with open(full, "w", encoding="utf-8", newline="") as f:
+                    f.write(out)
+            elif os.path.isfile(full):
+                os.unlink(full)
+            n += 1
+        except OSError as e:
+            return False, n, str(e)[:200]
+    return True, n, ""
+
 def commit(cwd: str, paths: list, message: str):
     """Commita SO esses caminhos (o que o agente mudou), sem tocar no resto do que voce ja tinha alterado. -> (ok, texto)"""
     top = toplevel(cwd)

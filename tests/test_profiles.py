@@ -55,3 +55,19 @@ def test_profile_dialog_builds_only_overridden_keys(tmp_path, monkeypatch):
     assert d.values() == {"model": "haiku", "mcp_off": ["figma"], "prompt": "oi"}
     d._save(); assert profiles.get(str(tmp_path / "p"))["model"] == "haiku"
     d2 = ProfileDialog(None, str(tmp_path / "p"), models, modes, ["context7", "figma"]); assert d2.model.currentData() == "haiku" and d2.rm.isHidden() is False
+
+def test_result_popup_offers_actions_for_finished_task(tmp_path, monkeypatch):
+    _env(tmp_path, monkeypatch)
+    from claude_pet.pet import Pet
+    from claude_pet.tasks import Task
+    pet = Pet(cwd=str(tmp_path)); pet.settings.notify = True
+    t = Task(id="p1", title="Atualizar a documentação", prompt="p", cwd=str(tmp_path), project="proj", status="done",
+             changes=[{"path": "README.md", "status": "M", "add": 5, "del": 1, "sensitive": False}, {"path": ".env", "status": "M", "add": 1, "del": 0, "sensitive": True}])
+    got = {}
+    monkeypatch.setattr(pet.tasks, "request_commit", lambda x: got.setdefault("commit", x)); monkeypatch.setattr(pet.tasks, "dismiss", lambda x: got.setdefault("dismiss", x))
+    monkeypatch.setattr(pet.chat, "open_task", lambda x: got.setdefault("open", x)); pet.chat.hide()
+    pet._task_done(t)
+    assert pet.popup.isVisible() and "2 arquivos" in pet.popup.sub.text() and "sensível" in pet.popup.warn.text() and pet.popup.b_ok.text() == "Commitar"
+    pet.popup.b_ok.click(); assert got["commit"] is t and not pet.popup.isVisible()
+    pet._task_done(t); pet.popup.b_no.click(); assert got["dismiss"] is t
+    pet._task_done(t); pet.popup.b_view.click(); assert got["open"] is t

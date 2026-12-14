@@ -8,6 +8,7 @@ from . import sprites
 from .bridge import Bridge
 from .askbox import AskBox
 from .computer.cursor import ClaudeCursor
+from .notifyui import ResultPopup
 from .bubble import Bubble
 from .chat import ChatWindow, ClaudeRunner
 from .quick import from_mime
@@ -56,6 +57,7 @@ class Pet(QWidget):
         self.bridge.event.connect(self.on_claude_event)
         self.asks: list = []                       # perguntas na fila: (mensagem, handle)
         self.askbox = AskBox(); self.askbox.answered.connect(self._ask_answered)
+        self.popup = ResultPopup(); self.popup.view.connect(self._popup_view); self.popup.approve.connect(self._popup_approve); self.popup.dismissed.connect(lambda t: t and self.tasks.dismiss(t))
         self.cursor = ClaudeCursor(); self.computer_on = False; self.computer_grant_until = 0.0
         self.chat.computer_changed.connect(self._computer_changed); self.chat.capture_requested.connect(self.capture_region)
         self.bridge.ask.connect(self._ask_in); self.bridge.ask_cancelled.connect(self._ask_gone)
@@ -252,8 +254,26 @@ class Pet(QWidget):
             self.set_mode("claude", "alert" if False else "typing", 6000); self.bubble.say(f"⏱ Agendado: {s.name[:34]}", 6000)
         self._notify("Agente agendado iniciou", f"{s.name} · {s.project}")
 
+    def _popup_view(self, t):
+        if t is None:
+            return
+        if not self.chat.isVisible():
+            self.chat.show_near(self.x_center() - 220, self.y())
+        elif self.chat._collapsed:
+            self.chat.toggle_minimize()
+        self.chat.open_task(t)
+
+    def _popup_approve(self, t):
+        if t is not None:
+            import os
+            (self.tasks.request_merge if t.worktree and os.path.isdir(t.worktree) and not t.merged else self.tasks.request_commit)(t)
+
     def _task_done(self, t):
         ok = t.status == "done"
+        if ok and t.pending_review and self.settings.notify and not (self.chat.isVisible() and self.chat.isActiveWindow()):
+            import os
+            from .tasks import risk_flags
+            self.popup.show_task(t, risk_flags(t), bool(t.worktree) and os.path.isdir(t.worktree) and not t.merged)
         if self.mode not in ("drag", "fall") and not self.askbox.isVisible():
             self.set_mode("claude", "done" if ok else "error", 4500)
             title = t.title if len(t.title) < 34 else t.title[:33] + "…"

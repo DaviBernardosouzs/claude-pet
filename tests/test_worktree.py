@@ -91,3 +91,59 @@ def test_retry_requeues_failed_task_until_limit(tmp_path, monkeypatch):
         assert t.attempts == expected and t.status == "running" and f"de 3" in t.note             # voltou para a fila e foi relancada
     m._on_finished(t, False); assert t.status == "failed" and t.attempts == 2                    # acabaram as tentativas
     u = m.add("cancelada", "/x", max_retries=3); u.status = "canceled"; m._on_finished(u, False); assert u.status == "canceled"
+
+def test_undo_reverts_only_what_the_agent_left_untouched(tmp_path):
+    r = repo(tmp_path); (r / "b.txt").write_text("b\n"); sh(r, "git", "add", "."); sh(r, "git", "commit", "-qm", "b")
+    before = gitutil.snapshot(str(r))
+    (r / "a.txt").write_text("um\nlinha do agente\n"); (r / "novo.txt").write_text("criado\n"); (r / "b.txt").unlink(); (r / ".env").write_text("X=1\n")
+    after = gitutil.snapshot(str(r)); ch = gitutil.changes(str(r), before, after)
+    assert {c["path"] for c in ch} == {"a.txt", "novo.txt", "b.txt", ".env"}
+    (r / "a.txt").write_text("um\nlinha do agente\ne eu mexi depois\n")                       # o usuario editou depois do agente
+    todo, skipped = gitutil.undo_plan(str(r), before, after, ch)
+    assert {p for p, _ in todo} == {"novo.txt", "b.txt"} and {p for p, _ in skipped} == {"a.txt", ".env"}      # a.txt (editado) e .env (sensivel) nao sao tocados
+    ok, n, err = gitutil.undo_apply(str(r), todo)
+    assert ok and n == 2 and not (r / "novo.txt").exists() and (r / "b.txt").read_text() == "b\n"            # criado some; apagado volta
+    assert (r / "a.txt").read_text().endswith("e eu mexi depois\n") and (r / ".env").exists()
+
+def test_risk_flags_are_local_and_specific():
+    t = tasks.Task(id="1", title="t", prompt="p", cwd="/x", project="x")
+    assert tasks.risk_flags(t) == []
+    t.changes = [{"path": ".env", "status": "M", "add": 1, "del": 0, "sensitive": True}, {"path": "src/a.py", "status": "D", "add": 0, "del": 30, "sensitive": False},
+                 {"path": "tests/test_a.py", "status": "D", "add": 0, "del": 10, "sensitive": False}, {"path": "uv.lock", "status": "M", "add": 900, "del": 5, "sensitive": False}]
+    fl = " | ".join(tasks.risk_flags(t))
+    assert "sensível" in fl and "apagou 2 arquivos" in fl and "mudança grande" in fl and "uv.lock" in fl and "apagou testes" in fl
+
+def test_idle_only_tasks_wait_for_idle_and_pause_when_user_returns(tmp_path, monkeypatch):
+    m, launched = _mgr(tmp_path, monkeypatch)
+    t = m.add("de madrugada", "/x"); m.tasks.clear(); t.status = "queued"; t.idle_only = True; m.tasks.append(t)
+    monkeypatch.setenv("CLAUDE_PET_FAKE_IDLE", "30"); m._pump(); assert t.status == "queued"            # 30 s parado: ainda nao (precisa de 2 min)
+    monkeypatch.setenv("CLAUDE_PET_FAKE_IDLE", "400"); m._pump(); assert t.status == "running"
+    sent = []; monkeypatch.setattr(tasks.os, "kill", lambda pid, sig: sent.append((pid, int(sig))))
+    class R: 
+        def pid(self): return 4242
+    m._runners[t.id] = R(); import signal
+    monkeypatch.setenv("CLAUDE_PET_FAKE_IDLE", "1"); m._idle_at = 0; m._idle_watch()
+    assert t.paused and sent[-1] == (4242, int(signal.SIGSTOP))                                              # voce voltou: pausa
+    monkeypatch.setenv("CLAUDE_PET_FAKE_IDLE", "500"); m._idle_at = 0; m._idle_watch()
+    assert not t.paused and sent[-1] == (4242, int(signal.SIGCONT))                                          # parou de novo: retoma
+
+def test_undo_through_manager_asks_first_and_marks_task(tmp_path, monkeypatch):
+    m, _ = _mgr(tmp_path, monkeypatch); r = repo(tmp_path)
+    before = gitutil.snapshot(str(r)); (r / "novo.txt").write_text("x\n"); (r / "a.txt").write_text("mudou\n"); after = gitutil.snapshot(str(r))
+    t = tasks.Task(id="u1", title="t", prompt="p", cwd=str(r), project="proj", status="done", before=before, after=after, changes=gitutil.changes(str(r), before, after))
+    m.tasks.append(t); asked = []
+    m.permission.connect(lambda msg, h: asked.append((msg, h)))
+    m.request_undo(t); assert len(asked) == 1 and "Desfazer" in asked[0][0]["question"] and (r / "novo.txt").exists()      # nada acontece antes do Sim
+    asked[0][1].answer("deny"); assert (r / "novo.txt").exists() and not t.reverted
+    m.request_undo(t); asked[1][1].answer("allow")
+    assert not (r / "novo.txt").exists() and (r / "a.txt").read_text() == "um\n" and t.reverted and t.reviewed and not t.pending_review
+
+def test_review_uses_cheap_helper_and_stores_short_answer(tmp_path, monkeypatch):
+    m, _ = _mgr(tmp_path, monkeypatch); r = repo(tmp_path)
+    before = gitutil.snapshot(str(r)); (r / "a.txt").write_text("mudou\n"); after = gitutil.snapshot(str(r))
+    t = tasks.Task(id="r1", title="t", prompt="troque o texto", cwd=str(r), project="proj", status="done", before=before, after=after, changes=gitutil.changes(str(r), before, after))
+    seen = {}
+    monkeypatch.setattr(tasks.llm, "quick", lambda owner, label, prompt, cb: (seen.update(label=label, prompt=prompt), cb("RISCO: a.txt perdeu conteúdo\n\nOK: resto\nlinha3\nlinha4\nlinha5")))
+    m.request_review(t)
+    assert seen["label"] == "revisao-do-resultado" and "troque o texto" in seen["prompt"] and "-um" in seen["prompt"] and "+mudou" in seen["prompt"]
+    assert t.review.splitlines()[0].startswith("RISCO:") and len(t.review.splitlines()) == 4                 # no maximo 4 linhas

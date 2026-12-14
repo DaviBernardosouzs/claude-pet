@@ -9,7 +9,7 @@ from .runner import ClaudeRunner
 from .chatwidgets import Composer, CtxBar
 from .chatstyle import QSS
 from .historyui import HistoryPanel
-from .tasks import TaskManager
+from .tasks import TaskManager, risk_flags
 from .ui import Switch, mark, menu
 from .ux import Toast
 from . import gitutil, llm
@@ -163,13 +163,16 @@ class ChatWindow(QWidget):
         self.chg_files = QVBoxLayout(); self.chg_files.setSpacing(0)
         self.chg_diff_b = QPushButton("Ver diff"); self.chg_copy_b = QPushButton("Copiar"); self.chg_commit_b = QPushButton("Commitar")
         self.chg_merge_b = QPushButton("Mesclar no projeto"); self.chg_drop_b = QPushButton("Descartar")
-        for b_ in (self.chg_diff_b, self.chg_copy_b, self.chg_commit_b, self.chg_merge_b, self.chg_drop_b):
+        self.chg_undo_b = QPushButton("Desfazer"); self.chg_rev_b = QPushButton("Revisar")
+        self.chg_undo_b.setToolTip("Reverte só o que o agente mexeu e você não alterou depois, depois de confirmar"); self.chg_rev_b.setToolTip("Um revisor barato (Haiku) olha o diff e aponta riscos")
+        for b_ in (self.chg_diff_b, self.chg_copy_b, self.chg_commit_b, self.chg_merge_b, self.chg_drop_b, self.chg_undo_b, self.chg_rev_b):
             b_.setObjectName("act"); b_.setCursor(Qt.CursorShape.PointingHandCursor)
         self.chg_commit_b.setToolTip("Commita só os arquivos que o agente mudou, depois de você confirmar na caixa Sim/Não")
-        rowb = QHBoxLayout(); rowb.setSpacing(6); rowb.addWidget(self.chg_diff_b); rowb.addWidget(self.chg_copy_b); rowb.addWidget(self.chg_commit_b); rowb.addWidget(self.chg_merge_b); rowb.addWidget(self.chg_drop_b); rowb.addStretch()
+        rowb = QHBoxLayout(); rowb.setSpacing(6); rowb.addWidget(self.chg_diff_b); rowb.addWidget(self.chg_copy_b); rowb.addWidget(self.chg_commit_b); rowb.addWidget(self.chg_merge_b); rowb.addWidget(self.chg_drop_b); rowb.addWidget(self.chg_undo_b); rowb.addWidget(self.chg_rev_b); rowb.addStretch()
         cl.addWidget(self.chg_head); cl.addLayout(self.chg_files); cl.addWidget(self.chg_note); cl.addLayout(rowb)
         self.chg_diff_b.clicked.connect(lambda: self._chg_diff("")); self.chg_copy_b.clicked.connect(self._chg_copy); self.chg_commit_b.clicked.connect(self._chg_commit)
         self.chg_merge_b.clicked.connect(lambda: self.chg_task and self.tasks.request_merge(self.chg_task)); self.chg_drop_b.clicked.connect(lambda: self.chg_task and self.tasks.request_discard(self.chg_task))
+        self.chg_undo_b.clicked.connect(lambda: self.chg_task and self.tasks.request_undo(self.chg_task)); self.chg_rev_b.clicked.connect(lambda: self.chg_task and self.tasks.request_review(self.chg_task))
         wrap.addWidget(self.chg_box); wrap.addWidget(self.warn_box); wrap.addWidget(self.att_box); wrap.addLayout(chips); wrap.addWidget(box)
         lay.addWidget(self.composer_wrap)
         self._collapsed = False; self._big = False
@@ -494,14 +497,15 @@ class ChatWindow(QWidget):
             b_.clicked.connect(lambda _=False, p_=c["path"]: self._chg_diff(p_)); self.chg_files.addWidget(b_)
         if len(t.changes) > 7:
             more = QLabel(f"… e mais {len(t.changes) - 7}"); more.setObjectName("attsub"); self.chg_files.addWidget(more)
-        self.chg_note.setText("Outro agente mexeu nesta pasta ao mesmo tempo; a lista pode incluir mudanças dele." if t.overlap else "")
-        self.chg_note.setVisible(bool(t.overlap))
+        notes = (["Outro agente mexeu nesta pasta ao mesmo tempo; a lista pode incluir mudanças dele."] if t.overlap else []) + ["Atenção: " + f for f in risk_flags(t)] + ([t.review] if t.review else [])
+        self.chg_note.setText("\n".join(notes)); self.chg_note.setVisible(bool(notes))
+        self.chg_undo_b.setEnabled(not t.reverted); self.chg_undo_b.setText(f"Desfeito {t.reverted}" if t.reverted else "Desfazer")
         iso = bool(t.worktree) and os.path.isdir(t.worktree) and not t.merged
         done = bool(t.committed) or bool(t.merged)
         self.chg_commit_b.setText(f"Mesclado ✓ {t.merged}" if t.merged else f"Commitado ✓ {t.committed}" if done else "Commitar"); self.chg_commit_b.setEnabled(not done)
         self.chg_commit_b.setVisible(not iso); self.chg_merge_b.setVisible(iso); self.chg_drop_b.setVisible(iso)
         if iso:
-            self.chg_note.setText(f"Este agente trabalhou numa cópia isolada (branch {t.branch}), sem mexer no seu projeto. Mescle quando aprovar."); self.chg_note.setVisible(True)
+            self.chg_note.setText((self.chg_note.text() + "\n" if self.chg_note.text() else "") + f"Este agente trabalhou numa cópia isolada (branch {t.branch}), sem mexer no seu projeto. Mescle quando aprovar."); self.chg_note.setVisible(True)
         self.chg_box.show()
 
     def _chg_diff(self, path: str):

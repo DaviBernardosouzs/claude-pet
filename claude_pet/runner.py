@@ -126,6 +126,9 @@ class ClaudeRunner(QObject):
         self._asks.pop(request_id, None)
         self._write({"type": "control_response", "response": {"subtype": "success", "request_id": request_id, "response": body}})
 
+    def pid(self) -> int:
+        return int(self._proc.processId()) if self._proc is not None and self._proc.state() != QProcess.ProcessState.NotRunning else 0
+
     def stop(self):
         """Encerra o processo (a sessao continua no disco e pode ser retomada)."""
         for a in list(self._asks.values()):

@@ -11,6 +11,7 @@ from .tasks import Task, TaskManager, templates
 from .ui import Select, Switch, menu
 from .widgets import EmptyState, SectionHeader, glyph_widget, icon_button
 from . import icons
+from .tasks import risk_flags as tasks_risk
 
 MODELS = [("", "Padrão do Claude Code"), ("auto", "Automático (Haiku nos pedidos simples)"), ("fable", "Fable"), ("opus", "Opus"), ("sonnet", "Sonnet"), ("haiku", "Haiku")]
 STATUS = {"queued": ("◌", "#9c9a92", "na fila"), "running": ("●", "#d97757", "rodando"), "waiting": ("▲", "#e5b94e", "esperando você"),
@@ -126,6 +127,7 @@ class AgentsPanel(QWidget):
         self.f_where = Select(); self.f_where.addItem("No pet · aprovações pela caixa Sim/Não", "pet"); self.f_where.addItem("Em segundo plano do Claude · sobrevive ao pet", "bg")
         self.f_min = QLineEdit(); self.f_min.setObjectName("search"); self.f_min.setPlaceholderText("Limite de tempo (min)…"); self.f_min.setToolTip("O agente é parado ao passar disso. Vazio = sem limite.")
         self.f_usd = QLineEdit(); self.f_usd.setObjectName("search"); self.f_usd.setPlaceholderText("Limite de custo (US$)…"); self.f_usd.setToolTip("O agente é parado ao passar disso. Vazio = sem limite.")
+        self.f_idle = Switch("Só quando eu estiver parado (pausa se eu voltar)"); self.f_idle.setToolTip("Começa quando o computador fica ocioso e pausa quando você volta. No Linux/KDE a ociosidade vem do sistema e só marca depois que a tela escurece ou bloqueia.")
         self.f_prio = Switch("Prioridade alta: passa na frente na fila"); self.f_retry = Select()
         for n, lbl in ((0, "Não repetir se falhar"), (1, "Tentar de novo 1 vez se falhar"), (2, "Tentar de novo até 2 vezes"), (3, "Tentar de novo até 3 vezes")): self.f_retry.addItem(lbl, n)
         self.f_after = Select(); self.f_after.addItem("Rodar assim que houver vaga", None)
@@ -138,7 +140,7 @@ class AgentsPanel(QWidget):
         l.addWidget(self.f_name); l.addWidget(self.f_prompt); l.addWidget(self.f_tpl)
         l.addWidget(lab("Projeto")); l.addWidget(self.f_proj); l.addWidget(lab("Quando")); l.addLayout(when_row); l.addWidget(self.days_w)
         lim = QHBoxLayout(); lim.setSpacing(6); lim.addWidget(self.f_min); lim.addWidget(self.f_usd)
-        l.addWidget(lab("Modelo")); l.addWidget(self.f_model); l.addWidget(lab("Onde roda")); l.addWidget(self.f_where); l.addWidget(lab("Limites (opcional)")); l.addLayout(lim); l.addWidget(lab("Fila")); l.addWidget(self.f_after); l.addWidget(self.f_prio); l.addWidget(self.f_retry); l.addWidget(self.f_iso); l.addWidget(self.f_err); l.addLayout(btns)
+        l.addWidget(lab("Modelo")); l.addWidget(self.f_model); l.addWidget(lab("Onde roda")); l.addWidget(self.f_where); l.addWidget(lab("Limites (opcional)")); l.addLayout(lim); l.addWidget(lab("Fila")); l.addWidget(self.f_after); l.addWidget(self.f_prio); l.addWidget(self.f_idle); l.addWidget(self.f_retry); l.addWidget(self.f_iso); l.addWidget(self.f_err); l.addLayout(btns)
         self.f_when.currentIndexChanged.connect(self._when_changed); self.f_cancel.clicked.connect(self.toggle_form); self.f_go.clicked.connect(self.submit_form)
         self._when_changed()
 
@@ -190,7 +192,7 @@ class AgentsPanel(QWidget):
             self.toast.emit(f"Agendamento atualizado: {name}" + (f" · próxima: {when_text(n, dt.datetime.now())}" if n else ""), "", None)
             self.f_prompt.clear(); self.f_name.clear(); self.toggle_form(); return
         if k == "now":
-            self.start(prompt, cwd, name, model, where, "", self.f_iso.isChecked(), lim_min, lim_usd, 1 if self.f_prio.isChecked() else 0, [self.f_after.currentData()] if self.f_after.currentData() else [], self.f_retry.currentData() or 0)
+            self.start(prompt, cwd, name, model, where, "", self.f_iso.isChecked(), lim_min, lim_usd, 1 if self.f_prio.isChecked() else 0, [self.f_after.currentData()] if self.f_after.currentData() else [], self.f_retry.currentData() or 0, self.f_idle.isChecked())
             if where != "bg":
                 self.toast.emit(f"Agente iniciado: {name}", "", None)      # em segundo plano o aviso vem depois, com o resultado do --bg
         else:
@@ -199,15 +201,15 @@ class AgentsPanel(QWidget):
                                where=where, model=model, max_minutes=lim_min, max_cost=lim_usd, isolate=self.f_iso.isChecked())
             n = next_occurrence(s, dt.datetime.now())
             self.toast.emit(f"Agendado: {name}" + (f" · próxima: {when_text(n, dt.datetime.now())}" if n else ""), "", None)
-        self.f_prompt.clear(); self.f_name.clear(); self.f_min.clear(); self.f_usd.clear(); self.f_iso.setChecked(False); self.f_prio.setChecked(False); self.f_retry.setCurrentIndex(0); self.toggle_form()
+        self.f_prompt.clear(); self.f_name.clear(); self.f_min.clear(); self.f_usd.clear(); self.f_iso.setChecked(False); self.f_prio.setChecked(False); self.f_idle.setChecked(False); self.f_retry.setCurrentIndex(0); self.toggle_form()
 
     # ---------------- execucao
-    def start(self, prompt, cwd, name, model, where, origin, isolate=False, max_minutes=0, max_cost=0.0, priority=0, deps=None, retries=0):
+    def start(self, prompt, cwd, name, model, where, origin, isolate=False, max_minutes=0, max_cost=0.0, priority=0, deps=None, retries=0, idle_only=False):
         if where == "bg":
             self.bg.start_bg(prompt, cwd, name, model, lambda ok, info: self.toast.emit(
                 f"Agente em segundo plano: {name} ({info})" if ok else f"Não consegui iniciar «{name}»: {info}", "", None))
         else:
-            self.mgr.add(prompt, cwd, model=model, title=name, origin=origin, isolate=isolate, max_minutes=max_minutes, max_cost=max_cost, priority=priority, deps=deps, max_retries=retries)
+            self.mgr.add(prompt, cwd, model=model, title=name, origin=origin, isolate=isolate, max_minutes=max_minutes, max_cost=max_cost, priority=priority, deps=deps, max_retries=retries, idle_only=idle_only)
 
     def _fill_after(self):
         """Lista as tarefas que ainda nao terminaram, para encadear: 'rodar so depois de…'."""
@@ -321,9 +323,11 @@ class AgentsPanel(QWidget):
             self._sect("PARA REVISAR", len(review))
             for t in review:
                 nf, ad, de = t.stat; iso = bool(t.worktree) and os.path.isdir(t.worktree) and not t.merged
-                sub = f"{t.project} · {nf} arquivo{'s' if nf != 1 else ''} +{ad} −{de}" + (" · cópia isolada" if iso else "") + (f" · {t.note}" if t.note else "")
+                flags = tasks_risk(t)
+                sub = f"{t.project} · {nf} arquivo{'s' if nf != 1 else ''} +{ad} −{de}" + (" · cópia isolada" if iso else "") + (f" · {t.note}" if t.note else "") + (" · atenção: " + flags[0] if flags else "") + (f" · {t.review.splitlines()[0][:70]}" if t.review and t.review != "Revisando…" else " · revisando…" if t.review else "")
                 acts = [("Ver mudanças", lambda t=t: self.open_task.emit(t)),
                         (("Mesclar no projeto…", lambda t=t: self.mgr.request_merge(t)) if iso else ("Commitar…", lambda t=t: self.mgr.request_commit(t))),
+                        ("Revisar com o Haiku", lambda t=t: self.mgr.request_review(t)), ("Desfazer tudo…", lambda t=t: self.mgr.request_undo(t)),
                         ("Dispensar", lambda t=t: self.mgr.dismiss(t))] + ([("Descartar…", lambda t=t: self.mgr.request_discard(t))] if iso else [])
                 r = AgentRow("◆", "#d97757", t.title, sub, actions=acts, clickable=True); r.clicked.connect(lambda t=t: self.open_task.emit(t)); self.bl.addWidget(r)
             if len(review) > 1:

@@ -92,6 +92,10 @@ class Task:
     deps: list = field(default_factory=list)        # ids de tarefas que precisam terminar bem antes desta
     max_retries: int = 0         # tentativas extras se falhar
     attempts: int = 0            # quantas vezes ja rodou
+    idle_only: bool = False      # so roda enquanto voce esta parado; pausa quando voce volta
+    paused: bool = False
+    reverted: str = ""           # preenchido quando voce desfez o que o agente fez
+    review: str = ""             # parecer do revisor barato (Haiku), se pedido
 
     @property
     def stat(self) -> tuple:
@@ -111,6 +115,32 @@ class Task:
     def elapsed(self) -> float:
         end = self.finished or time.time()
         return max(0.0, end - self.started) if self.started else 0.0
+
+LOCKFILES = ("package-lock.json", "yarn.lock", "pnpm-lock.yaml", "poetry.lock", "uv.lock", "Cargo.lock", "Gemfile.lock", "composer.lock", "go.sum")
+
+def risk_flags(t: Task) -> list:
+    """Alertas locais (sem gastar tokens) sobre o que o agente mudou, para voce olhar antes de aprovar."""
+    out = []
+    sens = [c["path"] for c in t.changes if c.get("sensitive")]
+    if sens:
+        out.append("mexeu em arquivo sensível: " + ", ".join(sens[:2]))
+    dele = [c["path"] for c in t.changes if c.get("status") == "D"]
+    if dele:
+        out.append(f"apagou {len(dele)} arquivo{'s' if len(dele) != 1 else ''}")
+    n = sum(c.get("add", 0) + c.get("del", 0) for c in t.changes)
+    if n > 800:
+        out.append(f"mudança grande ({n} linhas)")
+    locks = [c["path"] for c in t.changes if os.path.basename(c["path"]) in LOCKFILES]
+    if locks:
+        out.append("mudou dependências (" + os.path.basename(locks[0]) + ")")
+    if any("test" in c["path"].lower() and c.get("status") == "D" for c in t.changes):
+        out.append("apagou testes")
+    return out
+
+REVIEW_PROMPT = ("Você é um revisor de código rigoroso e breve. Abaixo está o pedido que um agente recebeu e o diff que ele produziu. "
+                 "Responda em português com NO MÁXIMO 4 linhas. Se estiver tudo certo, responda só «OK: » e uma frase. "
+                 "Se houver problemas, cada linha começa com «RISCO: » e diz o arquivo e o problema (bug, segredo exposto, teste quebrado, mudança fora do pedido). "
+                 "Não elogie e não repita o diff.\n\nPEDIDO:\n{ask}\n\nDIFF:\n{diff}")
 
 def shutil_which_git() -> bool:
     import shutil
@@ -153,6 +183,7 @@ class TaskManager(QObject):
 
     def _tick(self):
         """Uma vez por segundo: atualiza a tela e confere os limites de tempo e custo de cada agente."""
+        self._idle_watch()
         for t in list(self.running):
             r = self._runners.get(t.id)
             why = over_limit(t, r.cost_total if r else t.cost)
@@ -160,6 +191,28 @@ class TaskManager(QObject):
                 t.note = why; self.cancel(t.id); self.notice.emit(f"Agente «{t.title[:40]}» parado: {why}")
         if self.running:
             self.changed.emit()
+
+    def _idle_watch(self):
+        """Agentes 'so quando eu estiver parado': pausa quando voce volta (SIGSTOP) e retoma quando voce para de novo (SIGCONT). So em Linux/macOS."""
+        import signal
+        idle_tasks = [t for t in self.running if t.idle_only]
+        waiting = [t for t in self.tasks if t.status == "queued" and t.idle_only]
+        if not (idle_tasks or waiting) or not hasattr(signal, "SIGSTOP"):
+            return
+        from . import idle
+        if getattr(self, "_idle_at", 0) > time.time() - 5:
+            return
+        self._idle_at = time.time(); sec = idle.seconds(); need = float(getattr(self.settings, "idle_min", 2)) * 60
+        for t in idle_tasks:
+            r = self._runners.get(t.id); pid = r.pid() if r else 0
+            if not pid or sec is None:
+                continue
+            if sec < 10 and not t.paused:                       # voce voltou
+                os.kill(pid, signal.SIGSTOP); t.paused = True; t.note = "pausado: você voltou ao computador"; self.changed.emit()
+            elif sec >= need and t.paused:                      # parou de novo
+                os.kill(pid, signal.SIGCONT); t.paused = False; t.note = ""; self.changed.emit()
+        if waiting:
+            self._pump()
 
     # ---- persistencia
     def _load(self):
@@ -196,14 +249,14 @@ class TaskManager(QObject):
 
     # ---- ciclo de vida
     def add(self, prompt: str, cwd: str, model: str = "", title: str = "", origin: str = "", isolate: bool = False, max_minutes: int = 0, max_cost: float = 0.0,
-            priority: int = 0, deps: list = None, max_retries: int = 0) -> Task:
+            priority: int = 0, deps: list = None, max_retries: int = 0, idle_only: bool = False) -> Task:
         prompt = prompt.strip()
         title = title or " ".join(prompt.split())[:70]
         if model == "auto":
             model = route_model(prompt)
         t = Task(id=uuid.uuid4().hex[:10], title=title, prompt=prompt, cwd=cwd, origin_cwd=cwd,
                  project=os.path.basename(cwd.rstrip("/")) or cwd, model=model, origin=origin, isolate=isolate, max_minutes=max_minutes, max_cost=max_cost,
-                 priority=priority, deps=list(deps or []), max_retries=max_retries)
+                 priority=priority, deps=list(deps or []), max_retries=max_retries, idle_only=idle_only)
         self.tasks.append(t)
         self._pump()
         return t
@@ -226,6 +279,10 @@ class TaskManager(QObject):
                 t.status, t.finished, t.note = "canceled", time.time(), "cancelada: uma tarefa da qual dependia falhou"
         slots = MAX_PARALLEL - len(self.running)
         ready = [t for t in self.tasks if t.status == "queued" and self.dep_state(t) == "ok"]
+        if any(t.idle_only for t in ready):
+            from . import idle
+            sec = idle.seconds(); need = float(getattr(self.settings, "idle_min", 2)) * 60
+            ready = [t for t in ready if not t.idle_only or (sec is not None and sec >= need)]
         ready.sort(key=lambda t: -t.priority)                                          # sort estavel: dentro da mesma prioridade, ordem de chegada
         for t in ready[:max(slots, 0)]:
             self._launch(t)
@@ -289,6 +346,7 @@ class TaskManager(QObject):
         else:
             t.status = "done" if ok else "failed"
         t.finished = time.time(); t.result = text[-4000:]
+        t.paused = False
         if t.status == "failed" and t.attempts < t.max_retries:                      # tenta de novo (so falha de verdade, nunca cancelada nem limite)
             t.attempts += 1; t.status, t.finished, t.note = "queued", 0.0, f"tentativa {t.attempts + 1} de {t.max_retries + 1}"
             if r:
@@ -304,6 +362,8 @@ class TaskManager(QObject):
         self._save(); self.changed.emit(); self._pump()
         if t.status != "canceled":
             self.done.emit(t)
+            if t.status == "done" and t.changes and getattr(self.settings, "auto_review", False):
+                self.request_review(t)
 
     # ---- resultado que da para aprovar
     def commit_message(self, t: Task, subject: str = "") -> str:
@@ -374,6 +434,39 @@ class TaskManager(QObject):
             t.reviewed, t.note = True, "copia isolada descartada"; self._save(); self.changed.emit(); self.notice.emit("Cópia isolada descartada")
         self.permission.emit({"question": "Descartar o trabalho deste agente?", "detail": f"apaga a cópia isolada e a branch {t.branch}", "danger": True,
                               "cwd": f"{t.project} · descartar", "id": "discard-" + t.id}, LocalAsk("discard-" + t.id, answered))
+
+    # ---- desfazer e revisar
+    def request_undo(self, t: Task):
+        """Desfaz o que o agente fez (so o que ele mexeu e voce nao tocou depois), depois de confirmar."""
+        if t.reverted or not t.before or not t.after:
+            return
+        cwd = t.repo_cwd
+        todo, skipped = gitutil.undo_plan(cwd, t.before, t.after, t.changes)
+        if not todo:
+            self.notice.emit("Nada para desfazer" + (": " + "; ".join(f"{p} ({why})" for p, why in skipped[:2]) if skipped else "")); return
+        def answered(decision, t=t, todo=todo, skipped=skipped):
+            if decision != "allow":
+                return
+            ok, n, err = gitutil.undo_apply(cwd, todo)
+            if not ok:
+                self.notice.emit(f"Desfiz {n} e parei: {err}"); return
+            t.reverted, t.reviewed = time.strftime("%H:%M"), True; self._save(); self.changed.emit()
+            self.notice.emit(f"Desfeito: {n} arquivo{'s' if n != 1 else ''}" + (f" · {len(skipped)} deixado{'s' if len(skipped) != 1 else ''} como estava{'m' if len(skipped) != 1 else ''}" if skipped else ""))
+        names = ", ".join(p for p, _ in todo[:3]) + (f" e mais {len(todo) - 3}" if len(todo) > 3 else "")
+        detail = names + (f"  ·  não mexo em {len(skipped)} (alterados por você depois ou sensíveis)" if skipped else "")
+        self.permission.emit({"question": f"Desfazer o que o agente fez em {len(todo)} arquivo{'s' if len(todo) != 1 else ''}?", "detail": detail, "danger": False,
+                              "cwd": f"{t.project} · desfazer", "id": "undo-" + t.id}, LocalAsk("undo-" + t.id, answered))
+
+    def request_review(self, t: Task):
+        """Pede a um revisor barato (Haiku, sem plugins) um parecer curto do diff. Gasta poucos tokens e so quando voce pede ou liga a revisao automatica."""
+        if not t.changes or not t.before or not t.after:
+            return
+        diff = gitutil.diff_text(t.repo_cwd, t.before, t.after, limit=12000)
+        t.review = "Revisando…"; self.changed.emit()
+        def got(out, t=t):
+            lines = [l.strip() for l in (out or "").splitlines() if l.strip()][:4]
+            t.review = "\n".join(lines) if lines else "O revisor não respondeu."; self._save(); self.changed.emit()
+        llm.quick(self, "revisao-do-resultado", REVIEW_PROMPT.format(ask=t.prompt[:500], diff=diff), got)
 
     def dismiss(self, t: Task):
         t.reviewed = True; self._save(); self.changed.emit()

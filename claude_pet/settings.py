@@ -24,6 +24,9 @@ class Settings:
     workdir: str = ""            # pasta padrao dos chats; vazio = sua pasta pessoal
     onboarded: bool = False      # ja passou pelo assistente de primeiros passos
     ask_box: bool = True         # caixa Sim/Nao no bichinho quando o Claude pede permissao
+    auto_review: bool = False    # revisa o resultado dos agentes com o Haiku sozinho (gasta poucos tokens; desligado por padrao)
+    clip_watch: bool = False     # avisa quando voce copia um erro (le o clipboard enquanto o pet roda; desligado por padrao)
+    idle_min: int = 2            # minutos parado para um agente 'so quando eu estiver parado' comecar
     auto_isolate: bool = True    # agente que cai no mesmo repositorio de outro roda numa copia isolada (git worktree)
     pinned: list = field(default_factory=list)      # ids de conversas fixadas no topo das Recentes
     mcp_off: list = field(default_factory=list)     # MCPs desligados nos chats do pet (o Claude Code em si nao muda)
