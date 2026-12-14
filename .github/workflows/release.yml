@@ -84,8 +84,15 @@ jobs:
         with: { path: artefatos, merge-multiple: true }
       - name: Somas de verificação
         run: |
-          cd artefatos && ls -la
-          sha256sum claude-pet-* claude_pet-*.whl | awk '!seen[$2]++' | tee SHA256SUMS.txt
+          set -euo pipefail
+          cd artefatos
+          # os artefatos chegam em subpastas (out/, dist/); junta tudo num nivel so e fica com um unico .whl (os tres sao iguais)
+          find . -mindepth 2 -type f \( -name 'claude-pet-*' -o -name 'claude_pet-*.whl' \) | while read -r f; do [ -e "$(basename "$f")" ] || mv "$f" .; done
+          find . -mindepth 1 -type d -empty -delete
+          ls -la
+          test "$(ls claude-pet-* | wc -l)" -eq 3 || { echo "esperava 3 pacotes"; exit 1; }
+          sha256sum claude-pet-* claude_pet-*.whl | tee SHA256SUMS.txt
+          test -s SHA256SUMS.txt
       - name: Criar a release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -94,4 +101,4 @@ jobs:
           TAG="v$VER"
           if [ "${GITHUB_REF_TYPE}" = tag ]; then TAG="${GITHUB_REF_NAME}"; fi
           if gh release view "$TAG" >/dev/null 2>&1; then echo "A release $TAG já existe; nada a fazer."; exit 0; fi
-          gh release create "$TAG" artefatos/* --target "$GITHUB_SHA" --title "claude-pet $TAG" --notes-file .github/RELEASE_NOTES.md
+          gh release create "$TAG" artefatos/claude-pet-* artefatos/claude_pet-*.whl artefatos/SHA256SUMS.txt --target "$GITHUB_SHA" --title "claude-pet $TAG" --notes-file .github/RELEASE_NOTES.md
