@@ -250,11 +250,11 @@ class TaskManager(QObject):
         t.cwd = wt if rel == "." else os.path.join(wt, rel)
 
     def _launch(self, t: Task):
-        from .settings import Settings
+        from . import profiles
         self._isolate(t)
-        r = ClaudeRunner(t.cwd); r.mcp_off = list(Settings.load().mcp_off)
-        st = self.settings
-        r.model, r.chrome, r.mode = (t.model or st.model), st.chrome, st.perm_mode
+        st = self.settings; pc = t.origin_cwd or t.cwd                         # o perfil e do projeto de verdade, nao da copia isolada
+        r = ClaudeRunner(t.cwd); r.mcp_off = list(profiles.get_pref(st, pc, "mcp_off") or []); r.prompt = profiles.prompt_of(pc)
+        r.model, r.chrome, r.mode = (t.model or profiles.get_pref(st, pc, "model")), profiles.get_pref(st, pc, "chrome"), profiles.get_pref(st, pc, "perm_mode")
         self._runners[t.id] = r; self._text[t.id] = []
         r.delta.connect(lambda s, i=t.id: self._text[i].append(s))
         r.tool.connect(lambda _x, t=t: (setattr(t, "tools", t.tools + 1), self.changed.emit()))

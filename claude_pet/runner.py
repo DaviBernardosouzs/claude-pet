@@ -68,6 +68,7 @@ class ClaudeRunner(QObject):
         self.session_id: str | None = None
         self.model = ""                    # "" = padrao do Claude Code
         self.chrome = False
+        self.prompt = ""                  # texto do perfil do projeto, somado ao prompt de sistema (--append-system-prompt)
         self.mcp_off: list = []            # nomes de MCPs sem ferramentas neste chat (--disallowedTools mcp__<nome>)
         self.computer = False              # controle do PC (mouse, teclado, tela); desligado = as ferramentas nem sao carregadas
         self.mode = ""                     # "" | manual | acceptEdits | plan
@@ -93,6 +94,8 @@ class ClaudeRunner(QObject):
         if self.model:
             args += ["--model", self.model]
         args += ["--chrome"] if self.chrome else ["--no-chrome"]
+        if self.prompt:
+            args += ["--append-system-prompt", self.prompt]
         if self.mcp_off:
             from .mcps import disallowed
             args += ["--disallowedTools"] + disallowed(self.mcp_off)

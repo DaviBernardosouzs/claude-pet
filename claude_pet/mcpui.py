@@ -4,7 +4,7 @@ import time
 from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, Qt, Signal
 from PySide6.QtWidgets import QLabel, QMessageBox, QPushButton, QScrollArea, QVBoxLayout, QWidget
 
-from . import mcps, render
+from . import mcps, profiles, render
 from .agentsui import AgentRow
 from .settings import Settings
 from .term import open_in_terminal
@@ -55,9 +55,9 @@ class McpPanel(QScrollArea):
     changed = Signal()          # o conjunto ligado/desligado mudou: o chat reinicia na proxima mensagem
     toast = Signal(str)
 
-    def __init__(self, settings: Settings):
+    def __init__(self, settings: Settings, cwd_provider=lambda: ""):
         super().__init__()
-        self.settings = settings; self.svc = McpService(); self.loaded = False
+        self.cwd_provider = cwd_provider; self.settings = settings; self.svc = McpService(); self.loaded = False
         self.setWidgetResizable(True); self.setFrameShape(QScrollArea.Shape.NoFrame)
         self.body = QWidget(); self.lay = QVBoxLayout(self.body); self.lay.setContentsMargins(0, 4, 4, 8); self.lay.setSpacing(2)
         self.setWidget(self.body)
@@ -102,7 +102,7 @@ class McpPanel(QScrollArea):
         self.lay.addWidget(b); self.lay.addStretch()
 
     def _row(self, m):
-        off = m.name in self.settings.mcp_off
+        off = m.name in (profiles.get_pref(self.settings, self.cwd_provider(), "mcp_off") or [])
         sub = f"{mcps.STATE_LABEL.get(m.state, m.state)} · {m.kind}" + (f" · {m.target}" if m.target else "")
         acts = []
         if m.state == "needs-auth":
@@ -112,9 +112,8 @@ class McpPanel(QScrollArea):
         return AgentRow("●", mcps.STATE_COLOR.get(m.state, "#9c9a92"), m.name, sub, actions=acts, switch=(not off, lambda on, n=m.name: self._toggle(n, on)), dim=off)
 
     def _toggle(self, name: str, on: bool):
-        cur = [n for n in self.settings.mcp_off if n != name]
-        self.settings.mcp_off = cur if on else cur + [name]
-        self.settings.save(); self.changed.emit()
+        cwd = self.cwd_provider(); cur = [n for n in (profiles.get_pref(self.settings, cwd, "mcp_off") or []) if n != name]
+        profiles.set_pref(self.settings, cwd, "mcp_off", cur if on else cur + [name]); self.changed.emit()
         self.toast.emit(f"{name}: {'ligado' if on else 'desligado'} no pet (vale na próxima mensagem)")
 
     def _login(self, name: str):

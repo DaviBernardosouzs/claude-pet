@@ -91,6 +91,8 @@ Toda conversa criada no pet entra no histórico normal do Claude (`claude --resu
 - **Para revisar:** aba Agentes mostra tudo que terminou com mudanças e ninguém aprovou: Ver mudanças, Commitar ou Mesclar, Dispensar, e «Aprovar os N» (um a um, sempre com o seu Sim).
 - **Limites e modelo automático:** por agente, tempo (min) e custo (US$): ao passar, ele é parado. «Automático» manda pedidos curtos e simples para o Haiku.
 - **Painel:** aba com agentes prontos, tempo, custo, arquivos mudados e conversas dos últimos 7 dias, tudo do que o pet já guarda.
+- **Perfis de projeto:** cada pasta pode ter o seu modelo, modo de aprovação, Chrome, MCPs ligados e um prompt inicial (somado às instruções do Claude). Abra em *Projetos > Perfil* ou no chip *Modelo > Perfil deste projeto…*. O que o perfil não define herda do geral; trocar um chip grava no perfil se ele já define aquela chave. Vale também para os agentes. «Sem travas» nunca entra em perfil.
+- **Fila inteligente:** no formulário do agente, «Depois de…» encadeia (só roda quando a anterior terminar bem; se ela falhar, a seguinte é cancelada), «Prioridade alta» passa na frente e «Tentar de novo» repete se falhar.
 - **Menu de `/`:** digite `/` na caixa para escolher entre seus prompts salvos e as skills do Claude Code (botão direito na caixa > *Salvar como prompt…*).
 - **Captura de região:** botão 📷 no chat ou menu do bichinho: arraste um retângulo na tela e ele vira anexo.
 - **Iniciar com o sistema:** o pet passa a iniciar com o computador (KDE/Linux, Windows e macOS) na primeira execução; desligue em *Conta e configuração*.

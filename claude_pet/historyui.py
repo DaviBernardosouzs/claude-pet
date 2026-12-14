@@ -51,6 +51,7 @@ class HistoryPanel(QWidget):
     open_memory = Signal(str, str)          # titulo, caminho
     open_terminal = Signal(object)          # projeto
     open_task_sig = Signal(object)          # Task
+    open_profile = Signal(str)              # cwd do projeto
 
     def __init__(self, settings: Settings, mgr: TaskManager, cwd_provider):
         super().__init__()
@@ -60,7 +61,7 @@ class HistoryPanel(QWidget):
         self.tasks_panel = AgentsPanel(mgr, cwd_provider)
         self.tasks_panel.open_task.connect(self.open_task_sig)
         self.plugins_panel = PluginsPanel()
-        self.mcp_panel = McpPanel(settings)
+        self.mcp_panel = McpPanel(settings, cwd_provider)
         self.dash_panel = DashPanel(mgr, lambda: [s.mtime for pr in self.projects for s in pr.sessions])
         self.economy_panel = EconomyPanel(cwd_provider)
         self.mode = "tasks"                 # tasks | recent | projects | memory | plugins
@@ -82,18 +83,20 @@ class HistoryPanel(QWidget):
         self.d_new = QPushButton("＋  Novo chat"); self.d_new.setObjectName("primary")
         self.d_mem = QPushButton("Memória"); self.d_mem.setObjectName("ghost")
         self.d_term = QPushButton(">_  Terminal"); self.d_term.setObjectName("ghost")
-        for b in (self.d_new, self.d_mem, self.d_term, self.back_b):
+        self.d_prof = QPushButton("Perfil"); self.d_prof.setObjectName("ghost")
+        for b in (self.d_new, self.d_mem, self.d_term, self.d_prof, self.back_b):
             b.setCursor(Qt.CursorShape.PointingHandCursor)
         dl = QVBoxLayout(self.detail); dl.setContentsMargins(14, 12, 14, 12); dl.setSpacing(10)
         top = QHBoxLayout(); top.setSpacing(12); top.addLayout(self.d_av)
         tc = QVBoxLayout(); tc.setSpacing(1); tc.addWidget(self.d_title); tc.addWidget(self.d_sub); top.addLayout(tc, 1)
-        acts = QHBoxLayout(); acts.setSpacing(8); acts.addWidget(self.d_new); acts.addWidget(self.d_mem); acts.addWidget(self.d_term); acts.addStretch()
+        acts = QHBoxLayout(); acts.setSpacing(8); acts.addWidget(self.d_new); acts.addWidget(self.d_mem); acts.addWidget(self.d_term); acts.addWidget(self.d_prof); acts.addStretch()
         dl.addLayout(top); dl.addLayout(acts); self.detail.hide()
         self.back_b.hide()
         self.back_b.clicked.connect(self._back)
         self.d_new.clicked.connect(lambda: self.new_chat_in.emit(self.current))
         self.d_mem.clicked.connect(self._project_memory)
         self.d_term.clicked.connect(lambda: self.open_terminal.emit(self.current))
+        self.d_prof.clicked.connect(lambda: self.open_profile.emit(self.current.cwd))
         lay.addWidget(self.search); lay.addLayout(tabs); lay.addWidget(self.back_b); lay.addWidget(self.detail); lay.addWidget(self.list, 1); lay.addWidget(self.tasks_panel, 1); lay.addWidget(self.plugins_panel, 1); lay.addWidget(self.mcp_panel, 1); lay.addWidget(self.dash_panel, 1); lay.addWidget(self.economy_panel, 1)
         self.list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu); self.list.customContextMenuRequested.connect(self._context)
         self.search.textChanged.connect(self.populate); self.list.itemClicked.connect(self._clicked); self.list.itemActivated.connect(self._clicked)

@@ -4,7 +4,7 @@ from PySide6.QtCore import QEvent, QTimer, QUrl, Qt, Signal
 from PySide6.QtGui import QDesktopServices, QImage, QTextDocument, QKeySequence, QShortcut
 from .settings import Settings
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QLabel, QPushButton, QGridLayout, QInputDialog, QFrame, QStackedWidget, QTextBrowser, QVBoxLayout, QWidget
-from . import history, render
+from . import history, profiles, render
 from .runner import ClaudeRunner
 from .chatwidgets import Composer, CtxBar
 from .chatstyle import QSS
@@ -105,6 +105,7 @@ class ChatWindow(QWidget):
             b.clicked.connect(lambda _=False, pr=prompt, lb=label: self._send_text(pr, shown=lb)); sl.addWidget(b)
         self.history = HistoryPanel(self.settings, self.tasks, lambda: self.runner.cwd)
         self.history.open_task_sig.connect(self.open_task)
+        self.history.open_profile.connect(self.edit_profile)
         self.tasks.notice.connect(lambda m: self.toast.show_msg(m, ms=5000))
         self.tasks.changed.connect(lambda: self.chg_task and self._show_changes(self.chg_task))
         self.history.tasks_panel.toast.connect(lambda t, a, cb: self.toast.show_msg(t, a, cb))
@@ -310,9 +311,11 @@ class ChatWindow(QWidget):
 
     def _apply_to_runner(self):
         st, r = self.settings, self.runner
+        cwd = r.cwd; self._applied_cwd = cwd
+        pref = lambda k: profiles.get_pref(st, cwd, k)                   # o perfil do projeto manda; o que ele nao define herda do geral
         self.session_mode = getattr(self, "session_mode", "")            # 'Sem travas' nunca e salvo: vale so ate fechar o pet
-        r.model, r.chrome, r.mode = st.model, st.chrome, (self.session_mode or st.perm_mode)
-        r.mcp_off = list(st.mcp_off)
+        r.model, r.chrome, r.mode = pref("model"), pref("chrome"), (self.session_mode or pref("perm_mode"))
+        r.mcp_off = list(pref("mcp_off") or []); r.prompt = profiles.prompt_of(cwd)
         r.computer = self.computer
         self.pc_b.setText("🖱 PC ligado" if self.computer else "🖱 PC")
         self.pc_b.setProperty("danger", "true" if self.computer else "false"); self.pc_b.style().unpolish(self.pc_b); self.pc_b.style().polish(self.pc_b)
@@ -320,38 +323,51 @@ class ChatWindow(QWidget):
                              else "Deixar o Claude ver a tela e mexer no mouse e no teclado, com a sua aprovação a cada ação")
         names = dict(self.MODELS)
         short = lambda t: "Padrão" if t.startswith("Padrão") else t
-        self.model_b.setText("Modelo: " + short(names.get(st.model) or st.model) + " ▾")
-        eff = self.session_mode or st.perm_mode
+        self.model_b.setText("Modelo: " + short(names.get(r.model) or r.model) + " ▾")
+        eff = self.session_mode or r.mode or ""
         self.mode_b.setText("Modo: " + short({v: l for v, l, _ in self.MODES}.get(eff, eff)) + (" ⚠" if eff == "bypassPermissions" else "") + " ▾")
         self.mode_b.setProperty("danger", "true" if eff == "bypassPermissions" else "false"); self.mode_b.style().unpolish(self.mode_b); self.mode_b.style().polish(self.mode_b)
         self.mode_b.setToolTip({v: d for v, _, d in self.MODES}.get(eff, "") + "  (Shift+Tab alterna)")
-        self.chrome_b.setText("● Chrome" if st.chrome else "○ Chrome")
-        self.chrome_b.setProperty("on", "true" if st.chrome else "false"); self.chrome_b.style().unpolish(self.chrome_b); self.chrome_b.style().polish(self.chrome_b)
-        self.chrome_b.setToolTip("Claude in Chrome ligado: ele pode abrir e pesquisar em abas do seu Chrome" if st.chrome else "Claude in Chrome desligado")
+        self.chrome_b.setText("● Chrome" if r.chrome else "○ Chrome")
+        self.chrome_b.setProperty("on", "true" if r.chrome else "false"); self.chrome_b.style().unpolish(self.chrome_b); self.chrome_b.style().polish(self.chrome_b)
+        self.chrome_b.setToolTip("Claude in Chrome ligado: ele pode abrir e pesquisar em abas do seu Chrome" if r.chrome else "Claude in Chrome desligado")
 
     def _changed_runtime(self):
         self.settings.save(); self._apply_to_runner(); self.runner.restart_next()
 
+    def _pref(self, key: str, value):
+        """Muda uma preferencia no perfil do projeto (se ele ja define essa chave) ou no geral."""
+        profiles.set_pref(self.settings, self.runner.cwd, key, value); self._apply_to_runner(); self.runner.restart_next()
+
     def _model_menu(self):
         m = menu(self)
         for val, label in self.MODELS:
-            m.addAction(mark(label, self.settings.model == val)).triggered.connect(lambda _=False, v=val: self._set_model(v))
-        custom = self.settings.model not in dict(self.MODELS)
+            m.addAction(mark(label, self.runner.model == val)).triggered.connect(lambda _=False, v=val: self._set_model(v))
+        custom = self.runner.model not in dict(self.MODELS)
         m.addSeparator()
-        m.addAction(mark("Outro modelo…" + (f" ({self.settings.model})" if custom else ""), custom)).triggered.connect(self._custom_model)
+        m.addAction(mark("Outro modelo…" + (f" ({self.runner.model})" if custom else ""), custom)).triggered.connect(self._custom_model)
+        m.addSeparator()
+        m.addAction("Perfil deste projeto…").triggered.connect(lambda: self.edit_profile(self.runner.cwd))
         m.exec(self.model_b.mapToGlobal(self.model_b.rect().topLeft() - self.model_b.rect().bottomLeft()))
 
+    def edit_profile(self, cwd: str):
+        from .profileui import ProfileDialog
+        names = [m.name for m in self.history.mcp_panel.svc.items if m.configured] or list(self.settings.mcp_off)
+        d = ProfileDialog(self, cwd, self.MODELS, self.MODES, names)
+        if d.exec():
+            self._apply_to_runner(); self.runner.restart_next(); self.toast.show_msg("Perfil salvo" if profiles.find_key(cwd) else "Perfil removido", ms=2000)
+
     def _set_model(self, v: str):
-        self.settings.model = v; self._changed_runtime()
+        self._pref("model", v)
 
     def _custom_model(self):
-        txt, ok = QInputDialog.getText(self, "Modelo", "Nome completo do modelo:", text=self.settings.model)
+        txt, ok = QInputDialog.getText(self, "Modelo", "Nome completo do modelo:", text=self.runner.model)
         if ok:
             self._set_model(txt.strip())
 
     def _mode_menu(self):
         m = menu(self)
-        eff = self.session_mode or self.settings.perm_mode
+        eff = self.session_mode or self.runner.mode or ""
         for val, label, desc in self.MODES:
             m.addAction(mark(f"{label}  ·  {desc}", eff == val)).triggered.connect(lambda _=False, v=val: self._set_mode(v))
         m.exec(self.mode_b.mapToGlobal(self.mode_b.rect().topLeft() - self.mode_b.rect().bottomLeft()))
@@ -362,8 +378,8 @@ class ChatWindow(QWidget):
                 return
             self.session_mode = val
         else:
-            self.session_mode = ""; self.settings.perm_mode = val
-        self._changed_runtime()
+            self.session_mode = ""; profiles.set_pref(self.settings, self.runner.cwd, "perm_mode", val)
+        self._apply_to_runner(); self.runner.restart_next()
         if not quiet:
             self.toast.show_msg("Modo: " + {v: l for v, l, _ in self.MODES}.get(val, val) + (" (só nesta conversa)" if val == "bypassPermissions" else ""), ms=2200)
 
@@ -383,7 +399,7 @@ class ChatWindow(QWidget):
 
     def _cycle_mode(self):
         """Shift+Tab: alterna Padrao > Perguntar > Aceitar edicoes > Planejar > Automatico, como no Claude Code."""
-        eff = self.session_mode or self.settings.perm_mode
+        eff = self.session_mode or self.runner.mode or ""
         nxt = self.CYCLE[(self.CYCLE.index(eff) + 1) % len(self.CYCLE)] if eff in self.CYCLE else ""
         self._set_mode(nxt)
 
@@ -416,7 +432,7 @@ class ChatWindow(QWidget):
         self.toast.show_msg("Controle do PC ligado: cada ação pede a sua aprovação" if on else "Controle do PC desligado", ms=3000)
 
     def _toggle_chrome(self):
-        self.settings.chrome = not self.settings.chrome; self._changed_runtime()
+        self._pref("chrome", not self.runner.chrome)
 
     # ---- chats, projetos e memorias do Claude Code
     def toggle_history(self):
@@ -431,6 +447,10 @@ class ChatWindow(QWidget):
         self.doc = None; self.stack.setCurrentIndex(0); self._stick = True
 
     def _label(self):
+        if getattr(self, "_applied_cwd", None) != self.runner.cwd:
+            self._apply_to_runner()                              # mudou de projeto: aplica o perfil dele
+            if profiles.find_key(self.runner.cwd):
+                self.toast.show_msg("Perfil do projeto aplicado", ms=1800)
         proj = history.os.path.basename(self.runner.cwd.rstrip("/")) or self.runner.cwd
         if self.runner.busy:
             st = (self._activity or "Respondendo…") if not self._first or self._activity else "Pensando…"
