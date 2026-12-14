@@ -42,6 +42,10 @@ def from_mime(mime: QMimeData):
         t = mime.text().strip()
         if not t:
             return None
+        from . import github
+        gh = github.parse_ref(t) if len(t) < 400 and "\n" not in t else None
+        if gh:
+            return github.attachment(gh)
         if re.fullmatch(r"https?://\S+", t):
             return ("link", f"a página {t} (abra e leia; use o Claude in Chrome se precisar)", re.sub(r"^https?://", "", t)[:40], t[:80])
         p = pathlib.Path(os.path.expanduser(t))

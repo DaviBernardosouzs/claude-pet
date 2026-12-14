@@ -65,6 +65,7 @@ class HistoryPanel(QWidget):
         self.plugins_panel = PluginsPanel()
         self.mcp_panel = McpPanel(settings, cwd_provider)
         self.dash_panel = DashPanel(mgr, lambda: [s.mtime for pr in self.projects for s in pr.sessions])
+        self.dash_panel.review_cb = lambda ref: mgr.add(__import__("claude_pet.github", fromlist=["x"]).review_prompt(ref), cwd_provider(), title=f"Revisar PR #{ref['number']} · {ref['repo']}")
         self.economy_panel = EconomyPanel(cwd_provider)
         self.mode = "tasks"                 # tasks | recent | projects | memory | plugins
         self.current = None                 # projeto aberto na aba Projetos

@@ -96,6 +96,7 @@ class Task:
     paused: bool = False
     reverted: str = ""           # preenchido quando voce desfez o que o agente fez
     review: str = ""             # parecer do revisor barato (Haiku), se pedido
+    pr_url: str = ""            # PR aberto no GitHub pelo pet
 
     @property
     def stat(self) -> tuple:
@@ -456,6 +457,31 @@ class TaskManager(QObject):
         detail = names + (f"  ·  não mexo em {len(skipped)} (alterados por você depois ou sensíveis)" if skipped else "")
         self.permission.emit({"question": f"Desfazer o que o agente fez em {len(todo)} arquivo{'s' if len(todo) != 1 else ''}?", "detail": detail, "danger": False,
                               "cwd": f"{t.project} · desfazer", "id": "undo-" + t.id}, LocalAsk("undo-" + t.id, answered))
+
+    def request_pr(self, t: Task):
+        """Abre um pull request no GitHub com o trabalho da copia isolada. E uma acao que sai da sua maquina: so depois do seu Sim."""
+        from . import github
+        if not t.worktree or not os.path.isdir(t.worktree) or t.pr_url:
+            self.notice.emit("Só dá para abrir PR do trabalho de uma cópia isolada que ainda existe." if not t.pr_url else f"PR já aberto: {t.pr_url}"); return
+        if not github.authed():
+            self.notice.emit("O `gh` não está instalado ou logado (rode: gh auth login)."); return
+        safe = [p for p in gitutil.uncommitted(t.worktree) if not gitutil.is_sensitive(p)]
+        title = t.title.replace("⏱ ", "")[:70]
+        def answered(decision, t=t, safe=safe, title=title):
+            if decision != "allow":
+                return
+            if safe:
+                ok, info = gitutil.commit(t.worktree, safe, self.commit_message(t))
+                if not ok:
+                    self.notice.emit("Não consegui commitar na cópia isolada: " + info); return
+            body = (t.result[:1500] + "\n\n" if t.result else "") + "_Feito por um agente do claude-pet; revise antes de aprovar._"
+            ok, out = github.pr_create(t.worktree, t.branch, title, body)
+            if ok:
+                t.pr_url, t.reviewed = out, True; self._save(); self.changed.emit(); self.notice.emit("PR aberto: " + out)
+            else:
+                self.notice.emit("Não abri o PR: " + out)
+        self.permission.emit({"question": "Abrir um pull request no GitHub?", "detail": f"{title} · branch {t.branch} · envia a branch para o origin",
+                              "danger": False, "cwd": f"{t.project} · GitHub", "id": "pr-" + t.id}, LocalAsk("pr-" + t.id, answered))
 
     def request_review(self, t: Task):
         """Pede a um revisor barato (Haiku, sem plugins) um parecer curto do diff. Gasta poucos tokens e so quando voce pede ou liga a revisao automatica."""

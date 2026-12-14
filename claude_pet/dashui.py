@@ -32,12 +32,31 @@ class DashPanel(QScrollArea):
     def __init__(self, mgr, sessions_provider):
         super().__init__()
         self.mgr, self.sessions_provider = mgr, sessions_provider
+        self.gh = []; self.gh_state = ""; self.gh_at = 0.0
         self.setWidgetResizable(True); self.setFrameShape(QScrollArea.Shape.NoFrame)
         self.body = QWidget(); self.lay = QVBoxLayout(self.body); self.lay.setContentsMargins(0, 4, 4, 8); self.lay.setSpacing(8); self.setWidget(self.body)
         mgr.changed.connect(self._maybe)
 
     def showEvent(self, e):
-        super().showEvent(e); self.rebuild()
+        super().showEvent(e); self.rebuild(); self.load_github()
+
+    def load_github(self, force: bool = False):
+        """PRs esperando a sua revisao (via `gh`, a sua conta). So consulta ao abrir o Painel e no maximo a cada 10 minutos."""
+        import time
+        from PySide6.QtCore import QProcess
+        from . import github
+        if self.gh_state == "loading" or (not force and time.time() - self.gh_at < 600) or not github.available():
+            return
+        self.gh_state = "loading"
+        p = QProcess(self)
+        def fin(code, _s, p=p):
+            try:
+                out = bytes(p.readAllStandardOutput()).decode("utf-8", "replace"); p.deleteLater()
+            except RuntimeError:
+                return
+            self.gh = github.parse_reviews(out) if code == 0 else []; self.gh_state = "ok" if code == 0 else "erro"; self.gh_at = time.time()
+            if self.isVisible(): self.rebuild()
+        p.finished.connect(fin); p.start("gh", github.REVIEW_ARGS); p.closeWriteChannel()
 
     def _maybe(self):
         if self.isVisible():
@@ -74,6 +93,25 @@ class DashPanel(QScrollArea):
         f = QLabel(f"Mesmos números do /usage do Claude Code · atualizado há {ago} min" if d.fetched else ""); f.setObjectName("bigsub"); l.addWidget(f)
         return w
 
+    def _github_section(self):
+        from PySide6.QtCore import QUrl
+        from PySide6.QtGui import QDesktopServices
+        from . import github
+        from .agentsui import AgentRow
+        if not github.available() or self.gh_state in ("", "erro") and not self.gh:
+            return
+        self.lay.addWidget(SectionHeader("GITHUB · ESPERANDO A SUA REVISÃO", len(self.gh) if self.gh_state == "ok" else None))
+        if self.gh_state == "loading" and not self.gh:
+            n = QLabel("Consultando o GitHub…"); n.setObjectName("bigsub"); self.lay.addWidget(n); return
+        if not self.gh:
+            n = QLabel("Nenhum pull request esperando a sua revisão."); n.setObjectName("bigsub"); self.lay.addWidget(n); return
+        for pr in self.gh[:8]:
+            ref = {"repo": pr["repo"], "kind": "pr", "number": pr["number"], "url": pr["url"]}
+            acts = [("Abrir no navegador", lambda u=pr["url"]: QDesktopServices.openUrl(QUrl(u)))]
+            if getattr(self, "review_cb", None):
+                acts.append(("Revisar com um agente", lambda r=ref: self.review_cb(r)))
+            self.lay.addWidget(AgentRow("◆", "#6a9bcc", pr["title"], f"{pr['repo']}#{pr['number']}", actions=acts))
+
     def _head(self, text: str):
         return SectionHeader(text)
 
@@ -84,6 +122,7 @@ class DashPanel(QScrollArea):
         days = stats.week(self.mgr.tasks, self.sessions_provider()); tot, today = stats.total(days), days[-1]
         if getattr(self, "usage", None) is not None:
             self.lay.addWidget(self._usage_card())
+        self._github_section()
         grid = QGridLayout(); grid.setSpacing(8)
         cards = [(str(today.tasks), "agentes prontos hoje", "bot", "#d97757"), (stats.hm(today.seconds), "de agentes trabalhando hoje", "clock", "#6a9bcc"),
                  (str(tot.tasks), "agentes prontos na semana", "check", "#6fbf73"), (stats.hm(tot.seconds), "de agentes na semana", "zap", "#e5b94e"),

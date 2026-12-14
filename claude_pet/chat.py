@@ -21,8 +21,11 @@ ACTIONS = [
     ("Revisar", "Revise e aponte problemas, riscos e correções concretas: {ref}"),
     ("Traduzir", "Traduza para o português (se já estiver em português, para o inglês): {ref}"),
     ("Salvar no cérebro", "Use o skill save para guardar no meu cérebro do Obsidian o que for importante de: {ref}"),
+    ("Resolver com um agente", "__gh_resolve__"),
+    ("Revisar o PR com um agente", "__gh_review__"),
     ("Perguntar…", ""),
 ]
+GH_ACTIONS = {"Resolver com um agente": "issue", "Revisar o PR com um agente": "pr"}
 
 SUGGESTIONS = [
     ("Explicar este projeto", "Explique este projeto em até 10 linhas: o que é, como roda e onde fica cada parte importante."),
@@ -143,10 +146,10 @@ class ChatWindow(QWidget):
         self.att_thumb = QLabel(); self.att_thumb.setFixedSize(56, 56); self.att_thumb.setAlignment(Qt.AlignmentFlag.AlignCenter); self.att_thumb.hide()
         self.att_thumb.setStyleSheet(f"background:{render.PANEL};border:1px solid {render.BORDER};border-radius:8px;")
         top.addWidget(self.att_thumb); top.addLayout(col, 1); top.addWidget(x, 0, Qt.AlignmentFlag.AlignTop); al.addLayout(top)
-        grid = QGridLayout(); grid.setSpacing(6)
+        grid = QGridLayout(); grid.setSpacing(6); self.act_btns = {}
         for i, (label, _tpl) in enumerate(ACTIONS):
             b = QPushButton(label); b.setObjectName("act"); b.setCursor(Qt.CursorShape.PointingHandCursor)
-            b.clicked.connect(lambda _=False, l=label: self.run_action(l)); grid.addWidget(b, i // 3, i % 3)
+            b.clicked.connect(lambda _=False, l=label: self.run_action(l)); grid.addWidget(b, i // 3, i % 3); self.act_btns[label] = b
         al.addLayout(grid)
         self.bg_chk = Switch("Rodar em segundo plano"); al.addWidget(self.bg_chk)
         self.warn_box = QFrame(); self.warn_box.setObjectName("warnbar"); self.warn_box.hide()
@@ -168,16 +171,18 @@ class ChatWindow(QWidget):
         self.chg_files = QVBoxLayout(); self.chg_files.setSpacing(0)
         self.chg_diff_b = QPushButton("Ver diff"); self.chg_copy_b = QPushButton("Copiar"); self.chg_commit_b = QPushButton("Commitar")
         self.chg_merge_b = QPushButton("Mesclar no projeto"); self.chg_drop_b = QPushButton("Descartar")
-        self.chg_undo_b = QPushButton("Desfazer"); self.chg_rev_b = QPushButton("Revisar")
+        self.chg_undo_b = QPushButton("Desfazer"); self.chg_rev_b = QPushButton("Revisar"); self.chg_pr_b = QPushButton("Abrir PR")
+        self.chg_pr_b.setToolTip("Envia a branch do agente ao GitHub e abre um pull request, depois de você confirmar")
         self.chg_undo_b.setToolTip("Reverte só o que o agente mexeu e você não alterou depois, depois de confirmar"); self.chg_rev_b.setToolTip("Um revisor barato (Haiku) olha o diff e aponta riscos")
-        for b_ in (self.chg_diff_b, self.chg_copy_b, self.chg_commit_b, self.chg_merge_b, self.chg_drop_b, self.chg_undo_b, self.chg_rev_b):
+        for b_ in (self.chg_diff_b, self.chg_copy_b, self.chg_commit_b, self.chg_merge_b, self.chg_drop_b, self.chg_undo_b, self.chg_rev_b, self.chg_pr_b):
             b_.setObjectName("act"); b_.setCursor(Qt.CursorShape.PointingHandCursor)
         self.chg_commit_b.setToolTip("Commita só os arquivos que o agente mudou, depois de você confirmar na caixa Sim/Não")
-        rowb = QHBoxLayout(); rowb.setSpacing(6); rowb.addWidget(self.chg_diff_b); rowb.addWidget(self.chg_copy_b); rowb.addWidget(self.chg_commit_b); rowb.addWidget(self.chg_merge_b); rowb.addWidget(self.chg_drop_b); rowb.addWidget(self.chg_undo_b); rowb.addWidget(self.chg_rev_b); rowb.addStretch()
+        rowb = QHBoxLayout(); rowb.setSpacing(6); rowb.addWidget(self.chg_diff_b); rowb.addWidget(self.chg_copy_b); rowb.addWidget(self.chg_commit_b); rowb.addWidget(self.chg_merge_b); rowb.addWidget(self.chg_drop_b); rowb.addWidget(self.chg_undo_b); rowb.addWidget(self.chg_rev_b); rowb.addWidget(self.chg_pr_b); rowb.addStretch()
         cl.addWidget(self.chg_head); cl.addLayout(self.chg_files); cl.addWidget(self.chg_note); cl.addLayout(rowb)
         self.chg_diff_b.clicked.connect(lambda: self._chg_diff("")); self.chg_copy_b.clicked.connect(self._chg_copy); self.chg_commit_b.clicked.connect(self._chg_commit)
         self.chg_merge_b.clicked.connect(lambda: self.chg_task and self.tasks.request_merge(self.chg_task)); self.chg_drop_b.clicked.connect(lambda: self.chg_task and self.tasks.request_discard(self.chg_task))
         self.chg_undo_b.clicked.connect(lambda: self.chg_task and self.tasks.request_undo(self.chg_task)); self.chg_rev_b.clicked.connect(lambda: self.chg_task and self.tasks.request_review(self.chg_task))
+        self.chg_pr_b.clicked.connect(lambda: self.chg_task and (self.tasks.request_pr(self.chg_task) if not self.chg_task.pr_url else QDesktopServices.openUrl(QUrl(self.chg_task.pr_url))))
         wrap.addWidget(self.chg_box); wrap.addWidget(self.warn_box); wrap.addWidget(self.att_box); wrap.addLayout(chips); wrap.addWidget(box)
         lay.addWidget(self.composer_wrap)
         self._collapsed = False; self._big = False
@@ -274,6 +279,8 @@ class ChatWindow(QWidget):
         self.att = {"kind": kind, "ref": ref, "label": label, "sub": sub}
         self.att_name.setText(label if len(label) <= 46 else label[:45] + "…"); self.att_sub.setText(sub)
         self._thumb(kind, ref)
+        for lab, k in GH_ACTIONS.items():                 # botoes do GitHub so aparecem para issue/PR
+            self.act_btns[lab].setVisible(kind == k)
         self.att_box.show(); self._enter_chat()
         if self._collapsed:
             self.toggle_minimize()
@@ -307,12 +314,31 @@ class ChatWindow(QWidget):
         if self.runner.busy or not self.att:
             return
         tpl = dict(ACTIONS)[label]
+        if tpl in ("__gh_resolve__", "__gh_review__"):
+            self._gh_agent(tpl); return
         if not tpl:                                  # "Perguntar…": so foca a caixa; o anexo vai junto
             self.input.setFocus(); return
         prompt = tpl.format(ref=self.att["ref"])
         if self.bg_chk.isChecked():
             self.clear_attachment(); self.delegate(prompt); return
         self._send_text(prompt, shown=f"{label}: {self.att['label']}")
+
+    def _gh_agent(self, which: str):
+        """Issue colada -> agente que resolve numa copia isolada; PR colado -> agente que so revisa. Nada vai ao GitHub sem voce confirmar depois."""
+        import re as _re
+        from . import github
+        m = _re.search(r"https://github\.com/\S+", self.att["ref"]); ref = github.parse_ref(m.group(0) if m else "")
+        if not ref:
+            return
+        if which == "__gh_resolve__":
+            if not github.remote_matches(self.runner.cwd, ref["repo"]):
+                self.toast.show_msg(f"Esta pasta não é um clone de {ref['repo']}. Abra o chat na pasta certa (Projetos).", ms=5000); return
+            t = self.tasks.add(github.resolve_prompt(ref), self.runner.cwd, title=f"Issue #{ref['number']} · {ref['repo']}", isolate=True)
+            self.toast.show_msg("Agente resolvendo a issue numa cópia isolada. Quando terminar: revise e use «Abrir PR».", ms=4500)
+        else:
+            self.tasks.add(github.review_prompt(ref), self.runner.cwd, title=f"Revisar PR #{ref['number']} · {ref['repo']}")
+            self.toast.show_msg("Agente revisando o PR (não comenta no GitHub).", ms=3500)
+        self.clear_attachment(); self.history.set_mode("tasks"); self.history.reload(); self.stack.setCurrentIndex(1)
 
     def _compose_with_attachment(self, text: str) -> str:
         return f"{text}\n\nContexto anexado: {self.att['ref']}" if self.att else text
@@ -518,6 +544,7 @@ class ChatWindow(QWidget):
         done = bool(t.committed) or bool(t.merged)
         self.chg_commit_b.setText(f"Mesclado ✓ {t.merged}" if t.merged else f"Commitado ✓ {t.committed}" if done else "Commitar"); self.chg_commit_b.setEnabled(not done)
         self.chg_commit_b.setVisible(not iso); self.chg_merge_b.setVisible(iso); self.chg_drop_b.setVisible(iso)
+        self.chg_pr_b.setVisible(bool(t.worktree) and (iso or bool(t.pr_url))); self.chg_pr_b.setText("Ver PR" if t.pr_url else "Abrir PR")
         if iso:
             self.chg_note.setText((self.chg_note.text() + "\n" if self.chg_note.text() else "") + f"Este agente trabalhou numa cópia isolada (branch {t.branch}), sem mexer no seu projeto. Mescle quando aprovar."); self.chg_note.setVisible(True)
         self.chg_box.show()
