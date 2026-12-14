@@ -24,6 +24,10 @@ class Settings:
     workdir: str = ""            # pasta padrao dos chats; vazio = sua pasta pessoal
     onboarded: bool = False      # ja passou pelo assistente de primeiros passos
     ask_box: bool = True         # caixa Sim/Nao no bichinho quando o Claude pede permissao
+    launch_mode: str = "with-claude"   # with-claude: so abre quando o Claude Code ou o Desktop abrem | login: abre junto com o computador
+    open_with_claude: bool = True      # abrir quando o Claude Code abrir
+    open_with_desktop: bool = True     # abrir quando o Claude Desktop abrir
+    quit_with_claude: bool = True      # fechar sozinho depois que o Claude fecha (so se ele abriu por causa do Claude e nao ha tarefa rodando)
     use_decisions: bool = True   # soma as decisoes do projeto ao prompt das conversas (poucos tokens fixos)
     auto_review: bool = False    # revisa o resultado dos agentes com o Haiku sozinho (gasta poucos tokens; desligado por padrao)
     clip_watch: bool = False     # avisa quando voce copia um erro (le o clipboard enquanto o pet roda; desligado por padrao)

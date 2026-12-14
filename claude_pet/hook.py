@@ -133,6 +133,57 @@ def ask_enabled() -> bool:
     except Exception:
         return True
 
+def _cache_dir() -> str:
+    return os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "claude-pet")
+
+def launched_recently(seconds: float = 25.0) -> bool:
+    import time
+    try:
+        return time.time() - os.path.getmtime(os.path.join(_cache_dir(), "launched")) < seconds
+    except OSError:
+        return False
+
+def mark_launched():
+    try:
+        os.makedirs(_cache_dir(), exist_ok=True)
+        with open(os.path.join(_cache_dir(), "launched"), "w") as f:
+            f.write("1")
+    except OSError:
+        pass
+
+def parent_is_background() -> bool:
+    """Linux: o claude que disparou o hook foi aberto com -p/--print (script, agente)? Entao nao abre o pet por causa dele."""
+    try:
+        with open(f"/proc/{os.getppid()}/cmdline", "rb") as f:
+            a = f.read().replace(b"\0", b" ").decode("utf-8", "replace")
+        return bool(re.search(r"(^|\s)(-p|--print|--bg|--background)(\s|$)", a)) or "stream-json" in a
+    except OSError:
+        return False
+
+def maybe_launch_pet():
+    """SessionStart: se o pet nao esta aberto e voce quer que abra junto com o Claude Code, abre (uma vez, sem esperar)."""
+    try:
+        cfg = json.load(open(os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "claude-pet", "settings.json"), encoding="utf-8"))
+    except (OSError, ValueError):
+        cfg = {}
+    if not cfg.get("open_with_claude", True) or launched_recently() or parent_is_background():
+        return
+    try:
+        connect(0.2).close(); return                       # ja esta aberto
+    except Exception:
+        pass
+    import subprocess
+    env = dict(os.environ); env["CLAUDE_PET_BY_WATCHER"] = "1"; mark_launched()
+    try:
+        if IS_WIN:
+            pyw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
+            subprocess.Popen([pyw if os.path.exists(pyw) else sys.executable, "-m", "claude_pet"], env=env, creationflags=0x00000008 | 0x08000000,
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        else:
+            subprocess.Popen([sys.executable, "-m", "claude_pet"], env=env, start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        pass
+
 def main():
     if os.environ.get("CLAUDE_PET_CHILD"):
         return  # o proprio chat do pet nao deve disparar o pet
@@ -141,6 +192,8 @@ def main():
     except Exception:
         return
     ev = d.get("hook_event_name", "")
+    if ev == "SessionStart":
+        maybe_launch_pet()
     msg = {"event": ev, "session": str(d.get("session_id", ""))[:8], "cwd": os.path.basename(d.get("cwd", "") or "")}
     if ev == "PreToolUse":
         tool = d.get("tool_name", "")

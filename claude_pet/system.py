@@ -18,8 +18,23 @@ def exec_args() -> list:
     found = shutil.which("claude-pet")
     return [found] if found else [sys.executable, "-m", "claude_pet"]
 
+def watch_args() -> list:
+    return exec_args() + ["watch"]
+
+def autostart_args() -> list:
+    """O que o inicio automatico executa: o vigia (abre o pet quando o Claude abrir) ou o proprio pet (junto com o computador)."""
+    try:
+        from .settings import Settings
+        mode = Settings.load().launch_mode
+    except Exception:
+        mode = "login"
+    return watch_args() if mode == "with-claude" else exec_args()
+
 def exec_cmd() -> str:
     return " ".join(f'"{a}"' if " " in a else a for a in exec_args())
+
+def _cmd_of(args: list) -> str:
+    return " ".join(f'"{a}"' if " " in a else a for a in args)
 
 ICON_SRC = pathlib.Path(__file__).resolve().parent / "assets" / "logo" / "claude-spark-256.png"
 
@@ -37,13 +52,13 @@ def menu_file() -> pathlib.Path:
 def icon_file() -> pathlib.Path:
     return _xdg("XDG_DATA_HOME", ".local/share") / "icons" / "hicolor" / "256x256" / "apps" / "claude-pet.png"
 
-def _desktop(extra: str = "") -> str:
+def _desktop(extra: str = "", args: list = None) -> str:
     return ("[Desktop Entry]\nType=Application\nName=Claude Pet\nComment=Mascote que acompanha o seu Claude Code\n"
-            f"Exec={exec_cmd()}\nIcon=claude-pet\nTerminal=false\nCategories=Utility;Development;\nStartupNotify=false\n{extra}")
+            f"Exec={_cmd_of(args) if args else exec_cmd()}\nIcon=claude-pet\nTerminal=false\nCategories=Utility;Development;\nStartupNotify=false\n{extra}")
 
 # ---------------- macOS
 def launch_agent_plist() -> bytes:
-    return plistlib.dumps({"Label": "com.claude-pet", "ProgramArguments": exec_args(), "RunAtLoad": True, "KeepAlive": False,
+    return plistlib.dumps({"Label": "com.claude-pet", "ProgramArguments": autostart_args(), "RunAtLoad": True, "KeepAlive": False,
                            "ProcessType": "Interactive", "LimitLoadToSessionType": "Aqua"})
 
 def app_bundle_files() -> dict:
@@ -60,16 +75,16 @@ def _win_startup() -> pathlib.Path:
 def _win_programs() -> pathlib.Path:
     return pathlib.Path(os.environ.get("APPDATA", HOME() / "AppData" / "Roaming")) / "Microsoft" / "Windows" / "Start Menu" / "Programs"
 
-def shortcut_script(lnk: pathlib.Path) -> str:
+def shortcut_script(lnk: pathlib.Path, args: list = None) -> str:
     """PowerShell que cria o atalho (nao existe API de atalho na biblioteca padrao do Python)."""
-    a = exec_args(); q = lambda t: t.replace("'", "''")
+    a = args or exec_args(); q = lambda t: t.replace("'", "''")
     args = " ".join(f'"{x}"' for x in a[1:])
     return (f"$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{q(str(lnk))}');$s.TargetPath='{q(a[0])}';$s.Arguments='{q(args)}';"
             f"$s.WindowStyle=7;$s.Description='Mascote que acompanha o seu Claude Code';$s.Save()")
 
-def _make_shortcut(lnk: pathlib.Path):
+def _make_shortcut(lnk: pathlib.Path, args: list = None):
     lnk.parent.mkdir(parents=True, exist_ok=True)
-    subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", shortcut_script(lnk)], capture_output=True, timeout=30, check=False)
+    subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", shortcut_script(lnk, args)], capture_output=True, timeout=30, check=False)
 
 # ---------------- API
 def autostart_enabled() -> bool:
@@ -81,11 +96,37 @@ def set_autostart(on: bool):
         if IS_MAC:
             f.parent.mkdir(parents=True, exist_ok=True); f.write_bytes(launch_agent_plist())
         elif IS_WIN:
-            _make_shortcut(f)
+            _make_shortcut(f, autostart_args())
         else:
-            f.parent.mkdir(parents=True, exist_ok=True); f.write_text(_desktop("X-GNOME-Autostart-enabled=true\nX-KDE-autostart-after=panel\n"), encoding="utf-8")
+            f.parent.mkdir(parents=True, exist_ok=True); f.write_text(_desktop("X-GNOME-Autostart-enabled=true\nX-KDE-autostart-after=panel\n", autostart_args()), encoding="utf-8")
     elif f.exists():
         f.unlink()
+
+def watcher_pid() -> int:
+    try:
+        return int(open(os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "claude-pet", "watch.pid")).read().strip())
+    except (OSError, ValueError):
+        return 0
+
+def apply_launch_mode(mode: str):
+    """Troca entre 'abrir so quando o Claude abrir' (vigia) e 'abrir junto com o computador': reescreve o inicio automatico e liga ou desliga o vigia agora."""
+    import signal
+    if autostart_enabled():
+        set_autostart(True)
+    pid = watcher_pid()
+    if mode == "with-claude":
+        if not pid or not _pid_alive(pid):
+            subprocess.Popen(watch_args(), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             **({"creationflags": 0x00000008 | 0x08000000} if IS_WIN else {"start_new_session": True}))
+    elif pid and _pid_alive(pid) and hasattr(signal, "SIGTERM") and pid != os.getpid():
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except OSError:
+            pass
+
+def _pid_alive(pid: int) -> bool:
+    from .watch import _alive
+    return _alive(pid)
 
 def install_menu_entry():
     if IS_MAC:

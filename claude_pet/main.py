@@ -1,6 +1,7 @@
 import os, sys
 
 COMMANDS = ("install-hooks", "uninstall-hooks", "status", "install", "uninstall", "doctor")
+WATCH = "watch"
 HELP = """claude-pet: mascote que acompanha o seu Claude Code
 
 uso: claude-pet [comando]
@@ -9,6 +10,7 @@ uso: claude-pet [comando]
   setup           abre só o assistente de conta e configuração
   install         conecta ao Claude Code (hooks), inicia com o computador e cria a entrada no menu
   uninstall       desfaz o `install`
+  watch           vigia leve: abre o pet quando o Claude Code ou o Claude Desktop abrirem (é o que o início automático usa)
   doctor          diagnostica o que falta (Claude Code, conta, hooks, terminal)
   install-hooks | uninstall-hooks | status    só os hooks do Claude Code
   --version
@@ -44,6 +46,9 @@ def main():
         print(HELP); return
     if arg in ("-V", "--version", "version"):
         print("claude-pet", version()); return
+    if arg == WATCH:
+        from .watch import run as watch_run
+        return watch_run()
     if arg in COMMANDS:
         from .install import run
         return run(arg)

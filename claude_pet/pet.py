@@ -59,6 +59,7 @@ class Pet(QWidget):
         self.asks: list = []                       # perguntas na fila: (mensagem, handle)
         self.askbox = AskBox(); self.askbox.answered.connect(self._ask_answered)
         self.usage = UsageService(); self.usage.crossed.connect(self._usage_crossed); self.chat.bind_usage(self.usage)
+        self._gone_t = QTimer(self, interval=30000); self._gone_t.timeout.connect(self._claude_gone_tick); self._gone_t.start()
         self.clip_popup = ClipPopup(); self.clip_popup.ask.connect(self._clip_ask); self._clip_last = ""
         QApplication.clipboard().dataChanged.connect(self._clip_changed)
         self.popup = ResultPopup(); self.popup.view.connect(self._popup_view); self.popup.approve.connect(self._popup_approve); self.popup.dismissed.connect(lambda t: t and self.tasks.dismiss(t))
@@ -264,9 +265,28 @@ class Pet(QWidget):
         self.set_mode("claude", "alert", 20000); self.bubble.say(f"⚠ {lim.pct}% do limite: {lim.label.replace('Current ', '').lower()}", 12000)
         self._notify("Limite de uso do Claude", lim.line)
 
+    def _set_launch_mode(self, mode: str):
+        from . import system
+        self.settings.launch_mode = mode; self.settings.save(); system.apply_launch_mode(mode)
+        self.bubble.say("Vou abrir só quando o Claude abrir" if mode == "with-claude" else "Vou abrir junto com o computador", 3500)
+
+    def _claude_gone_tick(self):
+        """Aberto por causa do Claude (vigia ou hook) e o Claude ja fechou ha uns minutos, sem nada rodando: fecha sozinho."""
+        import os
+        from . import watch
+        if not (os.environ.get(watch.PET_ENV) and self.settings.quit_with_claude):
+            return
+        now = watch.classify(watch.snapshot())
+        if now["code"] or now["desktop"]:
+            self._gone = 0; return
+        self._gone = getattr(self, "_gone", 0) + 1
+        busy = self.runner.busy or bool(self.tasks.running) or self.chat.isVisible() or self.askbox.isVisible()
+        if self._gone >= 6 and not busy:                                # 6 conferencias de 30 s = 3 minutos sem o Claude
+            QApplication.instance().quit()
+
     def _toggle_setting(self, key: str):
         setattr(self.settings, key, not getattr(self.settings, key)); self.settings.save()
-        msg = {"clip_watch": "Aviso de erro copiado", "auto_review": "Revisão automática"}[key]
+        msg = {"clip_watch": "Aviso de erro copiado", "auto_review": "Revisão automática", "open_with_claude": "Abrir com o Claude Code", "open_with_desktop": "Abrir com o Claude Desktop", "quit_with_claude": "Fechar sozinho"}[key]
         self.bubble.say(f"{msg}: {'ligado' if getattr(self.settings, key) else 'desligado'}", 2500)
 
     def _clip_changed(self):
@@ -585,6 +605,13 @@ class Pet(QWidget):
     def contextMenuEvent(self, e):
         m = menu(self)
         m.addAction(mark("Me seguir", self.follow)).triggered.connect(lambda: self._set_follow(not self.follow))
+        sub = m.addMenu("Quando abrir")
+        sub.addAction(mark("Só quando o Claude abrir", self.settings.launch_mode == "with-claude")).triggered.connect(lambda: self._set_launch_mode("with-claude"))
+        sub.addAction(mark("Junto com o computador", self.settings.launch_mode == "login")).triggered.connect(lambda: self._set_launch_mode("login"))
+        sub.addSeparator()
+        sub.addAction(mark("Abrir com o Claude Code", self.settings.open_with_claude)).triggered.connect(lambda: self._toggle_setting("open_with_claude"))
+        sub.addAction(mark("Abrir com o Claude Desktop", self.settings.open_with_desktop)).triggered.connect(lambda: self._toggle_setting("open_with_desktop"))
+        sub.addAction(mark("Fechar sozinho quando o Claude fechar", self.settings.quit_with_claude)).triggered.connect(lambda: self._toggle_setting("quit_with_claude"))
         m.addAction(mark("Avisar quando eu copiar um erro", self.settings.clip_watch)).triggered.connect(lambda: self._toggle_setting("clip_watch"))
         m.addAction(mark("Revisar resultados dos agentes com o Haiku", self.settings.auto_review)).triggered.connect(lambda: self._toggle_setting("auto_review"))
         m.addAction("Nova tarefa em segundo plano…").triggered.connect(self.new_task)
