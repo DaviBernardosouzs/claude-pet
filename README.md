@@ -6,8 +6,28 @@
 
 <p align="center">O mascote do seu Claude Code, no desktop.<br>Linux · macOS · Windows</p>
 
+<p align="center">
+  <img src="docs/mascote.gif" alt="O mascote nos seus estados: parado, andando, pensando, escrevendo código, mexendo no PC, lendo, pronto, pedindo aprovação e dormindo" width="380">
+</p>
+
 Mascote do Claude Code que anda pela base da tela, te segue, mostra o que o seu Claude está fazendo e abre um chat, agentes agendados e mais.
 Projeto **não oficial**, sem vínculo com a Anthropic.
+
+## Como é
+
+<table>
+  <tr>
+    <td align="center" width="33%"><img src="docs/screens/agentes.png" alt="Aba Agentes: rodando agora, para revisar e receitas"><br><sub><b>Agentes</b>: o que roda, o que espera a sua revisão e as receitas</sub></td>
+    <td align="center" width="33%"><img src="docs/screens/chat.png" alt="O chat, com a aparência do Claude"><br><sub><b>Chat</b> com a aparência do Claude, no seu Claude Code</sub></td>
+    <td align="center" width="33%"><img src="docs/screens/painel.png" alt="Painel com o uso do plano e a produtividade da semana"><br><sub><b>Painel</b>: uso do plano igual ao <code>/usage</code> e a sua semana</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screens/conexoes.png" alt="Conexões (MCPs) ligadas e desligadas"><br><sub><b>Conexões</b> (MCPs): ligue só o que você usa</sub></td>
+    <td align="center"><img src="docs/screens/aprovacao.png" alt="Caixa de aprovação Sim ou Não"><br><sub><b>Aprovação</b> no bichinho: Sim, Não ou «nesta sessão»</sub></td>
+    <td align="center"><img src="docs/screens/aviso.png" alt="Aviso de resultado com ações"><br><sub><b>Resultado pronto</b>: ver, mesclar ou dispensar</sub></td>
+  </tr>
+</table>
+<sub>Capturas com dados de exemplo (geradas por <code>tools/make_screenshots.py</code>); o GIF mostra as animações reais do app (<code>tools/make_gif.py</code>).</sub>
 
 ## Instalar (para qualquer pessoa)
 
@@ -348,3 +368,6 @@ Estados: `idle`, `idle-breathe`, `idle-look-around`, `walking`, `greeting`, `wai
 ## Componentes próprios
 Interruptores com bolinha deslizante, seletores em pílula com lista suspensa arredondada, menus escuros de cantos redondos (inclusive o
 do botão direito e o da bandeja), dicas e diálogos no mesmo visual: `claude_pet/ui.py`.
+
+## Licença
+O código é [MIT](LICENSE). O mascote lembra o do Claude Code, que pertence à Anthropic: as imagens dele aqui são uma homenagem de fã, não são cobertas pela licença MIT e não dão direito sobre o personagem nem sobre a marca (veja o `NOTICE.md`). Projeto não oficial, sem vínculo com a Anthropic.

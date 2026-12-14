@@ -2,6 +2,8 @@
 name = "claude-pet"
 version = "0.1.0"
 description = "Mascote do Claude Code andando pela tela, com mini chat do Claude"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = [
     "markdown-it-py>=4.3.0",
