@@ -1123,7 +1123,10 @@ class ChatWindow(QWidget):
         self.sug_box.setVisible(show)
         if show:
             w = min(self.view.viewport().width() - 40, 360)
-            self.sug_box.setGeometry((self.view.viewport().width() - w) // 2, 150, w, self.sug_box.sizeHint().height())
+            y = 150
+            if getattr(self, "_resume", None):                         # o cartao "onde parou" ocupa o espaco: abaixo dele
+                y = int(self.view.document().size().height()) + 12 - self.view.verticalScrollBar().value()
+            self.sug_box.setGeometry((self.view.viewport().width() - w) // 2, max(150, y), w, self.sug_box.sizeHint().height())
             self.sug_box.raise_()
 
     def showEvent(self, e):
