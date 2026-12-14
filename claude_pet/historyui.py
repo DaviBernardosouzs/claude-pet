@@ -53,6 +53,7 @@ class HistoryPanel(QWidget):
     open_terminal = Signal(object)          # projeto
     open_task_sig = Signal(object)          # Task
     open_profile = Signal(str)              # cwd do projeto
+    open_decisions = Signal(str)
 
     def __init__(self, settings: Settings, mgr: TaskManager, cwd_provider):
         super().__init__()
@@ -87,19 +88,20 @@ class HistoryPanel(QWidget):
         self.d_mem = QPushButton("Memória"); self.d_mem.setObjectName("ghost")
         self.d_term = QPushButton("  Terminal"); self.d_term.setObjectName("ghost")
         self.d_prof = QPushButton("  Perfil"); self.d_prof.setObjectName("ghost")
-        for b, ic, col in ((self.d_new, "plus", "#ffffff"), (self.d_mem, "book", render.SOFT), (self.d_term, "terminal", render.SOFT), (self.d_prof, "sparkle", render.SOFT), (self.back_b, "chevron-left", render.MUTED)):
+        self.d_dec = QPushButton("  Decisões"); self.d_dec.setObjectName("ghost")
+        for b, ic, col in ((self.d_new, "plus", "#ffffff"), (self.d_mem, "book", render.SOFT), (self.d_term, "terminal", render.SOFT), (self.d_prof, "sparkle", render.SOFT), (self.d_dec, "check", render.SOFT), (self.back_b, "chevron-left", render.MUTED)):
             b.setCursor(Qt.CursorShape.PointingHandCursor); b.setIcon(icons.icon(ic, col, 16)); b.setIconSize(QSize(16, 16))
         dl = QVBoxLayout(self.detail); dl.setContentsMargins(14, 12, 14, 12); dl.setSpacing(10)
         top = QHBoxLayout(); top.setSpacing(12); top.addLayout(self.d_av)
         tc = QVBoxLayout(); tc.setSpacing(1); tc.addWidget(self.d_title); tc.addWidget(self.d_sub); top.addLayout(tc, 1)
-        acts = QHBoxLayout(); acts.setSpacing(8); acts.addWidget(self.d_new); acts.addWidget(self.d_mem); acts.addWidget(self.d_term); acts.addWidget(self.d_prof); acts.addStretch()
+        acts = QHBoxLayout(); acts.setSpacing(8); acts.addWidget(self.d_new); acts.addWidget(self.d_mem); acts.addWidget(self.d_term); acts.addWidget(self.d_prof); acts.addWidget(self.d_dec); acts.addStretch()
         dl.addLayout(top); dl.addLayout(acts); self.detail.hide()
         self.back_b.hide()
         self.back_b.clicked.connect(self._back)
         self.d_new.clicked.connect(lambda: self.new_chat_in.emit(self.current))
         self.d_mem.clicked.connect(self._project_memory)
         self.d_term.clicked.connect(lambda: self.open_terminal.emit(self.current))
-        self.d_prof.clicked.connect(lambda: self.open_profile.emit(self.current.cwd))
+        self.d_prof.clicked.connect(lambda: self.open_profile.emit(self.current.cwd)); self.d_dec.clicked.connect(lambda: self.open_decisions.emit(self.current.cwd))
         self.empty_w = EmptyState("vazio-historico", ""); self.empty_w.hide()
         lay.addWidget(self.tabbar); lay.addWidget(self.search); lay.addWidget(self.back_b); lay.addWidget(self.detail); lay.addWidget(self.list, 1); lay.addWidget(self.empty_w, 1); lay.addWidget(self.tasks_panel, 1); lay.addWidget(self.plugins_panel, 1); lay.addWidget(self.mcp_panel, 1); lay.addWidget(self.dash_panel, 1); lay.addWidget(self.economy_panel, 1)
         self.list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu); self.list.customContextMenuRequested.connect(self._context)

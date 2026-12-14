@@ -4,7 +4,7 @@ from PySide6.QtCore import QEvent, QSize, QTimer, QUrl, Qt, Signal
 from PySide6.QtGui import QPainter, QDesktopServices, QImage, QTextDocument, QKeySequence, QShortcut
 from .settings import Settings
 from PySide6.QtWidgets import QStyle, QStyleOption, QApplication, QHBoxLayout, QLabel, QPushButton, QGridLayout, QInputDialog, QFrame, QStackedWidget, QTextBrowser, QVBoxLayout, QWidget
-from . import history, icons, profiles, render
+from . import decisions, history, icons, profiles, render
 from .runner import ClaudeRunner
 from .chatwidgets import Composer, CtxBar
 from .chatstyle import QSS
@@ -111,7 +111,7 @@ class ChatWindow(QWidget):
             b.clicked.connect(lambda _=False, pr=prompt, lb=label: self._send_text(pr, shown=lb)); sl.addWidget(b)
         self.history = HistoryPanel(self.settings, self.tasks, lambda: self.runner.cwd)
         self.history.open_task_sig.connect(self.open_task)
-        self.history.open_profile.connect(self.edit_profile)
+        self.history.open_profile.connect(self.edit_profile); self.history.open_decisions.connect(self.edit_decisions)
         self.tasks.notice.connect(lambda m: self.toast.show_msg(m, ms=5000))
         self.tasks.changed.connect(lambda: self.chg_task and self._show_changes(self.chg_task))
         self.history.tasks_panel.toast.connect(lambda t, a, cb: self.toast.show_msg(t, a, cb))
@@ -334,7 +334,8 @@ class ChatWindow(QWidget):
         pref = lambda k: profiles.get_pref(st, cwd, k)                   # o perfil do projeto manda; o que ele nao define herda do geral
         self.session_mode = getattr(self, "session_mode", "")            # 'Sem travas' nunca e salvo: vale so ate fechar o pet
         r.model, r.chrome, r.mode = pref("model"), pref("chrome"), (self.session_mode or pref("perm_mode"))
-        r.mcp_off = list(pref("mcp_off") or []); r.prompt = profiles.prompt_of(cwd)
+        r.mcp_off = list(pref("mcp_off") or [])
+        r.prompt = "\n\n".join(x for x in (profiles.prompt_of(cwd), decisions.block(cwd) if st.use_decisions else "") if x)
         r.computer = self.computer
         self.pc_b.setText("PC ligado" if self.computer else "PC"); self.pc_b.setIcon(icons.icon("pointer", "#ff8a80" if self.computer else render.MUTED, 15))
         self.pc_b.setProperty("danger", "true" if self.computer else "false"); self.pc_b.style().unpolish(self.pc_b); self.pc_b.style().polish(self.pc_b)
@@ -368,6 +369,7 @@ class ChatWindow(QWidget):
         m.addAction(mark("Outro modelo…" + (f" ({self.runner.model})" if custom else ""), custom)).triggered.connect(self._custom_model)
         m.addSeparator()
         m.addAction("Perfil deste projeto…").triggered.connect(lambda: self.edit_profile(self.runner.cwd))
+        m.addAction("Decisões do projeto…").triggered.connect(lambda: self.edit_decisions(self.runner.cwd))
         m.exec(self.model_b.mapToGlobal(self.model_b.rect().topLeft() - self.model_b.rect().bottomLeft()))
 
     def edit_profile(self, cwd: str):
@@ -723,8 +725,32 @@ class ChatWindow(QWidget):
         text = self.input.toPlainText().strip()
         if not text or self.runner.busy:
             return
+        if self._save_decision(text):
+            return
         self.input.clear(); self._maybe_offer_save(text)
         self._send_text(self._compose_with_attachment(text), shown=text + (f"  📎 {self.att['label']}" if self.att else ""))
+
+    def _save_decision(self, text: str) -> bool:
+        """'# usamos Postgres' ou '/decidir usamos Postgres': guarda como decisao do projeto em vez de enviar."""
+        t = text.strip(); low = t.lower()
+        if low.startswith("/decidir "):
+            body = t[9:]
+        elif t.startswith("# "):
+            body = t[2:]
+        else:
+            return False
+        if "\n" in body.strip():
+            return False                                              # texto de varias linhas com '# ' e markdown, nao decisao
+        if decisions.add(self.runner.cwd, body):
+            self.input.clear(); self._apply_to_runner(); self.runner.restart_next()
+            self.toast.show_msg("Decisão salva neste projeto: vale em toda conversa daqui", "Ver", lambda: self.edit_decisions(self.runner.cwd), ms=5000)
+        else:
+            self.toast.show_msg("Escreva a decisão depois do «# »", ms=2500)
+        return True
+
+    def edit_decisions(self, cwd: str):
+        from .decisionsui import DecisionsDialog
+        DecisionsDialog(self, cwd).exec(); self._apply_to_runner(); self.runner.restart_next()
 
     def _maybe_offer_save(self, text: str):
         """Pediu quase a mesma coisa pela terceira vez? Oferece guardar como prompt (aparece ao digitar /)."""
