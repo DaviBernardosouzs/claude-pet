@@ -1,5 +1,5 @@
 name: release
-# Monta o pacote de instalacao de cada sistema, TESTA instalando a partir dele numa maquina real do sistema e, em uma tag v*, publica na aba Releases.
+# Monta o pacote AUTONOMO de cada sistema (app feito com PyInstaller: nao precisa de Python na maquina da pessoa), TESTA instalando a partir dele numa maquina real do sistema e, em uma tag v*, publica na aba Releases.
 # Manual (Actions > release > Run workflow): so monta e testa; marque "publish" para criar a release da versao atual do pyproject.
 on:
   push:
@@ -34,9 +34,15 @@ jobs:
           python -m pip install build
           python -m build --wheel --outdir dist
           ls dist
+      - name: "Montar o app autônomo (PyInstaller, com Python e Qt dentro)"
+        shell: bash
+        run: |
+          python -m pip install . pyinstaller
+          pyinstaller tools/claude-pet.spec --noconfirm --distpath pyi-dist --workpath pyi-work
+          pyi-dist/claude-pet/claude-pet --version || pyi-dist/claude-pet/claude-pet.exe --version
       - name: Montar o pacote
         shell: bash
-        run: python tools/make_bundle.py ${{ matrix.name }} dist out
+        run: python tools/make_bundle.py ${{ matrix.name }} dist out --app pyi-dist/claude-pet
       - name: Testar a instalação a partir do pacote (Linux/macOS)
         if: matrix.name != 'windows'
         run: |
@@ -58,7 +64,9 @@ jobs:
           import json, pathlib, sys
           d = json.loads((pathlib.Path.home() / ".claude" / "settings.json").read_text(encoding="utf-8"))
           assert len(d["hooks"]) == 11, list(d["hooks"])
-          print("hooks ok:", d["hooks"]["Stop"][0]["hooks"][0]["command"])
+          cmd = d["hooks"]["Stop"][0]["hooks"][0]["command"]
+          assert "claude-pet-hook" in cmd, cmd          # o pacote autonomo usa o executavel do hook, nao o Python
+          print("hooks ok:", cmd)
           PY
           case "${{ matrix.name }}" in
             linux) test -f "$HOME/.config/autostart/claude-pet.desktop" && grep -q "claude_pet watch\|claude-pet watch" "$HOME/.config/autostart/claude-pet.desktop" ;;
