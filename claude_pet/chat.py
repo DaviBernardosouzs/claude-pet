@@ -727,8 +727,34 @@ class ChatWindow(QWidget):
             return
         if self._save_decision(text):
             return
+        if text.startswith("!") and len(text) > 1 and "\n" not in text:
+            self.input.clear(); self.run_shell(text[1:].strip()); return
         self.input.clear(); self._maybe_offer_save(text)
         self._send_text(self._compose_with_attachment(text), shown=text + (f"  📎 {self.att['label']}" if self.att else ""))
+
+    def run_shell(self, cmd: str):
+        """'!comando': roda na pasta do projeto (voce digitou, voce ve a saida) e deixa a saida anexada para perguntar ao Claude."""
+        from PySide6.QtCore import QProcess
+        from . import shellrun
+        if not cmd or getattr(self, "_shell", None) is not None:
+            return
+        if self.doc is not None or self.stack.currentIndex() != 0:
+            self._enter_chat()
+        self._hide_changes(); self.clear_attachment()
+        self.messages.append({"role": "user", "text": "! " + cmd}); part = [("text", f"```\n$ {cmd}\nrodando…\n```")]; self.messages.append({"role": "assistant", "parts": part})
+        self.status = "Rodando o comando…"; self._stick = True; self._render()
+        prog, args = shellrun.shell_args(cmd)
+        p = self._shell = QProcess(self); p.setWorkingDirectory(self.runner.cwd); p.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
+        timer = QTimer(self, singleShot=True); timed = []
+        def fin(code, _s):
+            timer.stop()
+            out = bytes(p.readAllStandardOutput()).decode("utf-8", "replace")
+            part[0] = ("text", shellrun.block(cmd, out, code, bool(timed))); self._shell = None; self.status = ""; p.deleteLater(); self._render()
+            first = next((l for l in out.splitlines() if l.strip()), "")
+            self.attach("texto", f"a saída do comando `{cmd}` (código {code}):\n\n```\n{shellrun.clip(out)}\n```", f"Saída de: {cmd[:30]}", f"{len(out.splitlines())} linhas · código {code}")
+            self.input.setPlainText("Explique este erro e proponha a correção." if code else "Resuma esta saída."); self.input.selectAll(); self.input.setFocus()
+        timer.timeout.connect(lambda: (timed.append(1), p.kill())); timer.start(shellrun.TIMEOUT_MS)
+        p.finished.connect(fin); p.start(prog, args)
 
     def _save_decision(self, text: str) -> bool:
         """'# usamos Postgres' ou '/decidir usamos Postgres': guarda como decisao do projeto em vez de enviar."""
