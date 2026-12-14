@@ -118,10 +118,13 @@ def test_idle_only_tasks_wait_for_idle_and_pause_when_user_returns(tmp_path, mon
     t = m.add("de madrugada", "/x"); m.tasks.clear(); t.status = "queued"; t.idle_only = True; m.tasks.append(t)
     monkeypatch.setenv("CLAUDE_PET_FAKE_IDLE", "30"); m._pump(); assert t.status == "queued"            # 30 s parado: ainda nao (precisa de 2 min)
     monkeypatch.setenv("CLAUDE_PET_FAKE_IDLE", "400"); m._pump(); assert t.status == "running"
+    import signal
+    if not hasattr(signal, "SIGSTOP"):
+        return                                                                                          # Windows: nao ha pausa de processo; so o inicio quando ocioso
     sent = []; monkeypatch.setattr(tasks.os, "kill", lambda pid, sig: sent.append((pid, int(sig))))
-    class R: 
+    class R:
         def pid(self): return 4242
-    m._runners[t.id] = R(); import signal
+    m._runners[t.id] = R()
     monkeypatch.setenv("CLAUDE_PET_FAKE_IDLE", "1"); m._idle_at = 0; m._idle_watch()
     assert t.paused and sent[-1] == (4242, int(signal.SIGSTOP))                                              # voce voltou: pausa
     monkeypatch.setenv("CLAUDE_PET_FAKE_IDLE", "500"); m._idle_at = 0; m._idle_watch()
