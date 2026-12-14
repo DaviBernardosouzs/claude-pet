@@ -71,3 +71,27 @@ def test_result_popup_offers_actions_for_finished_task(tmp_path, monkeypatch):
     pet.popup.b_ok.click(); assert got["commit"] is t and not pet.popup.isVisible()
     pet._task_done(t); pet.popup.b_no.click(); assert got["dismiss"] is t
     pet._task_done(t); pet.popup.b_view.click(); assert got["open"] is t
+
+def test_clipboard_error_detection_and_popup(tmp_path, monkeypatch):
+    _env(tmp_path, monkeypatch)
+    from claude_pet.clipwatch import looks_like_error
+    assert looks_like_error('Traceback (most recent call last):\n  File "a.py", line 3, in <module>\nValueError: x')
+    assert looks_like_error("npm ERR! code ELIFECYCLE\nnpm ERR! errno 1") and looks_like_error("TypeError: Cannot read properties of undefined (reading 'x')")
+    assert not looks_like_error("https://example.com/erro") and not looks_like_error("lista de compras: pão, leite e ovos") and not looks_like_error("Error")
+    from PySide6.QtWidgets import QApplication
+    from claude_pet.pet import Pet
+    pet = Pet(cwd=str(tmp_path)); pet.chat.hide()
+    cb = QApplication.clipboard(); cb.setText("Traceback (most recent call last):\n  File \"a.py\", line 3\nValueError: ruim")
+    QApplication.processEvents(); assert not pet.clip_popup.isVisible()                          # desligado por padrao: nao le nada
+    pet.settings.clip_watch = True; cb.setText("Traceback (most recent call last):\n  File \"b.py\", line 9\nKeyError: 'k'"); QApplication.processEvents()
+    pet._clip_changed(); assert pet.clip_popup.isVisible() and "linhas" in pet.clip_popup.sub.text()
+    pet.clip_popup.ask.emit(); assert pet.chat.att and pet.chat.att["kind"] == "texto" and pet.chat.input.toPlainText().startswith("Explique este erro")
+
+def test_repeat_detector_offers_on_third_similar_request(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    import importlib, claude_pet.repeat as repeat
+    importlib.reload(repeat)
+    a = "Rode os testes e corrija o que falhar no módulo de pagamentos"
+    assert repeat.record(a) == 1 and repeat.record(a.replace("corrija", "conserte")) == 2 and repeat.record(a + "!") == 3
+    assert repeat.record("ok") == 0 and repeat.record("Escreva um poema sobre o mar e o vento do sul da ilha") == 1          # curto ou diferente nao conta
+    assert repeat.suggest_name(a) == "Rode os testes e corrija"

@@ -8,7 +8,7 @@ from . import sprites
 from .bridge import Bridge
 from .askbox import AskBox
 from .computer.cursor import ClaudeCursor
-from .notifyui import ResultPopup
+from .notifyui import ClipPopup, ResultPopup
 from .bubble import Bubble
 from .chat import ChatWindow, ClaudeRunner
 from .quick import from_mime
@@ -57,6 +57,8 @@ class Pet(QWidget):
         self.bridge.event.connect(self.on_claude_event)
         self.asks: list = []                       # perguntas na fila: (mensagem, handle)
         self.askbox = AskBox(); self.askbox.answered.connect(self._ask_answered)
+        self.clip_popup = ClipPopup(); self.clip_popup.ask.connect(self._clip_ask); self._clip_last = ""
+        QApplication.clipboard().dataChanged.connect(self._clip_changed)
         self.popup = ResultPopup(); self.popup.view.connect(self._popup_view); self.popup.approve.connect(self._popup_approve); self.popup.dismissed.connect(lambda t: t and self.tasks.dismiss(t))
         self.cursor = ClaudeCursor(); self.computer_on = False; self.computer_grant_until = 0.0
         self.chat.computer_changed.connect(self._computer_changed); self.chat.capture_requested.connect(self.capture_region)
@@ -253,6 +255,27 @@ class Pet(QWidget):
         if self.mode not in ("drag", "fall") and not self.askbox.isVisible():
             self.set_mode("claude", "alert" if False else "typing", 6000); self.bubble.say(f"⏱ Agendado: {s.name[:34]}", 6000)
         self._notify("Agente agendado iniciou", f"{s.name} · {s.project}")
+
+    # ---- aviso ao copiar um erro (opt-in: settings.clip_watch)
+    def _toggle_setting(self, key: str):
+        setattr(self.settings, key, not getattr(self.settings, key)); self.settings.save()
+        msg = {"clip_watch": "Aviso de erro copiado", "auto_review": "Revisão automática"}[key]
+        self.bubble.say(f"{msg}: {'ligado' if getattr(self.settings, key) else 'desligado'}", 2500)
+
+    def _clip_changed(self):
+        if not self.settings.clip_watch:
+            return
+        from .clipwatch import looks_like_error
+        mime = QApplication.clipboard().mimeData()
+        text = mime.text() if mime is not None and mime.hasText() else ""
+        if text and text != self._clip_last and looks_like_error(text):
+            self._clip_last = text
+            if not (self.chat.isVisible() and self.chat.isActiveWindow()):
+                self.clip_popup.show_for(text)
+
+    def _clip_ask(self):
+        self.quick_attach(QApplication.clipboard().mimeData())
+        self.chat.input.setPlainText("Explique este erro e proponha a correção."); self.chat.input.setFocus()
 
     def _popup_view(self, t):
         if t is None:
@@ -555,6 +578,8 @@ class Pet(QWidget):
     def contextMenuEvent(self, e):
         m = menu(self)
         m.addAction(mark("Me seguir", self.follow)).triggered.connect(lambda: self._set_follow(not self.follow))
+        m.addAction(mark("Avisar quando eu copiar um erro", self.settings.clip_watch)).triggered.connect(lambda: self._toggle_setting("clip_watch"))
+        m.addAction(mark("Revisar resultados dos agentes com o Haiku", self.settings.auto_review)).triggered.connect(lambda: self._toggle_setting("auto_review"))
         m.addAction("Nova tarefa em segundo plano…").triggered.connect(self.new_task)
         m.addAction("Perguntar sobre o que copiei").triggered.connect(self.ask_clipboard)
         m.addAction("Abrir chat").triggered.connect(self.toggle_chat)

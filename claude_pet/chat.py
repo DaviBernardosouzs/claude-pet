@@ -150,10 +150,12 @@ class ChatWindow(QWidget):
         wl = QHBoxLayout(self.warn_box); wl.setContentsMargins(12, 8, 8, 8); wl.setSpacing(8)
         self.warn_txt = QLabel(); self.warn_txt.setObjectName("warntxt"); self.warn_txt.setWordWrap(True)
         self.warn_btn = QPushButton("Passar o bastão"); self.warn_btn.setObjectName("warnbtn"); self.warn_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.compact_btn = QPushButton("Compactar"); self.compact_btn.setObjectName("warnbtn"); self.compact_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.compact_btn.setToolTip("Resume a conversa por dentro e continua nela (comando /compact do Claude Code)"); self.warn_btn.setToolTip("Escreve uma nota e continua num chat novo, com o contexto limpo")
         wx = QPushButton(); wx.setIcon(icons.icon("close", render.MUTED, 14)); wx.setObjectName("attx"); wx.setCursor(Qt.CursorShape.PointingHandCursor)
-        wl.addWidget(self.warn_txt, 1); wl.addWidget(self.warn_btn); wl.addWidget(wx)
-        wx.clicked.connect(self._dismiss_warn); self.warn_btn.clicked.connect(self.handoff)
-        self._warned = 0; self._handoff = False
+        wl.addWidget(self.warn_txt, 1); wl.addWidget(self.compact_btn); wl.addWidget(self.warn_btn); wl.addWidget(wx)
+        wx.clicked.connect(self._dismiss_warn); self.warn_btn.clicked.connect(self.handoff); self.compact_btn.clicked.connect(self.compact)
+        self._warned = 0; self._handoff = False; self._compacting = False
         self._pinned = False; self._unread = False; self._activity = ""; self._drag = None; self._drag_moved = False
         self.chg_task = None
         self.chg_box = QFrame(); self.chg_box.setObjectName("attach"); self.chg_box.hide()
@@ -217,11 +219,18 @@ class ChatWindow(QWidget):
 
     def _show_warn(self, pct: float, urgent: bool):
         self.warn_txt.setText(f"Contexto em {pct:.0f}%. " + ("Está quase cheio: o Claude fica mais lento, mais caro e perde detalhes. " if urgent
-                              else "Conversas muito longas ficam mais caras e menos precisas. ") + "Resumir e continuar num chat limpo?")
+                              else "Conversas muito longas ficam mais caras e menos precisas. ") + "Compactar (continua nesta conversa, resumida) ou passar o bastão (chat novo)?")
         self.warn_box.show(); self.context_warning.emit(pct)
 
     def _dismiss_warn(self):
         self.warn_box.hide()
+
+    def compact(self):
+        """Compacta a conversa por dentro (/compact): mantem o fio, libera contexto."""
+        if self.runner.busy:
+            return
+        self.warn_box.hide(); self._compacting = True
+        self._send_text("/compact", shown="Compactando a conversa para liberar contexto…")
 
     def handoff(self):
         """Pede uma nota de passagem de bastao e continua num chat novo, com o contexto limpo."""
@@ -698,8 +707,15 @@ class ChatWindow(QWidget):
         text = self.input.toPlainText().strip()
         if not text or self.runner.busy:
             return
-        self.input.clear()
+        self.input.clear(); self._maybe_offer_save(text)
         self._send_text(self._compose_with_attachment(text), shown=text + (f"  📎 {self.att['label']}" if self.att else ""))
+
+    def _maybe_offer_save(self, text: str):
+        """Pediu quase a mesma coisa pela terceira vez? Oferece guardar como prompt (aparece ao digitar /)."""
+        from . import repeat, slash
+        if repeat.record(text) == repeat.OFFER_AT:
+            name = repeat.suggest_name(text)
+            self.toast.show_msg("Você já pediu algo assim 3 vezes", "Salvar como prompt", lambda: (slash.save_prompt(name, text), self.toast.show_msg(f"Salvo como «{name}»: digite / para usar", ms=3200)), ms=9000)
 
     def _delegate_input(self):
         text = self.input.toPlainText().strip()
@@ -756,6 +772,9 @@ class ChatWindow(QWidget):
         self._label()
         self._render()
         self.typing_changed.emit("idle" if ok else "error")
+        if self._compacting:
+            self._compacting = False; self._warned = 0
+            self.toast.show_msg("Conversa compactada: contexto liberado" if ok else "Não consegui compactar", ms=2600)
         if self._handoff:
             self._handoff = False
             if ok:

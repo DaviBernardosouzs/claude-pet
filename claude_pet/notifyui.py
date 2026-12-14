@@ -20,6 +20,30 @@ QPushButton#pclose {{ background:transparent; border:none; padding:4px; border-r
 QPushButton#pclose:hover {{ background:#454340; }}
 """
 
+class ClipPopup(QWidget):
+    """Cartao pequeno: 'voce copiou um erro: perguntar ao Claude?'"""
+    ask = Signal(); ignored = Signal()
+
+    def __init__(self):
+        super().__init__(None, Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.WindowDoesNotAcceptFocus)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground); self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating); self.setFixedWidth(340); self.setStyleSheet(STYLE)
+        self.card = QWidget(self); self.card.setObjectName("popup"); self.card.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        outer = QVBoxLayout(self); outer.setContentsMargins(0, 0, 0, 0); outer.addWidget(self.card)
+        l = QVBoxLayout(self.card); l.setContentsMargins(14, 12, 12, 12); l.setSpacing(8)
+        top = QHBoxLayout(); top.setSpacing(10)
+        col = QVBoxLayout(); col.setSpacing(1); t = QLabel("Você copiou um erro?"); t.setObjectName("ptitle"); self.sub = QLabel(); self.sub.setObjectName("psub"); self.sub.setWordWrap(True)
+        col.addWidget(t); col.addWidget(self.sub); top.addWidget(IconBadge("alert", "#e5b94e", 34), 0, Qt.AlignmentFlag.AlignTop); top.addLayout(col, 1); l.addLayout(top)
+        row = QHBoxLayout(); row.setSpacing(6); a = QPushButton("Perguntar ao Claude"); a.setObjectName("pmain"); b = QPushButton("Ignorar"); b.setObjectName("pghost")
+        for x in (a, b): x.setCursor(Qt.CursorShape.PointingHandCursor); row.addWidget(x)
+        l.addLayout(row); a.clicked.connect(lambda: (self.hide(), self.ask.emit())); b.clicked.connect(lambda: (self.hide(), self.ignored.emit()))
+        self._t = QTimer(self, singleShot=True); self._t.timeout.connect(self.hide)
+
+    def show_for(self, text: str, ms: int = 12000):
+        first = next((x.strip() for x in text.splitlines() if x.strip()), "")
+        self.sub.setText(f"{len(text.splitlines())} linhas · {first[:70]}")
+        self.adjustSize(); scr = QGuiApplication.primaryScreen().availableGeometry()
+        self.move(QPoint(scr.right() - self.width() - 16, scr.bottom() - self.height() - 16)); self.show(); self.raise_(); self._t.start(ms)
+
 class ResultPopup(QWidget):
     view = Signal(object); approve = Signal(object); dismissed = Signal(object)
 
