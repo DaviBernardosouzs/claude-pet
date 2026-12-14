@@ -1,10 +1,11 @@
 """Aba Plugins: gerencia os plugins do Claude Code pelo proprio `claude plugin` (a fonte oficial)."""
 import json, os, pathlib, time
 from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QSize, QTimer, Qt, Signal
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu,
                                QPushButton, QStackedWidget, QTextBrowser, QToolButton, QVBoxLayout, QWidget)
 
-from . import render
+from . import icons, render
+from .widgets import EmptyState, icon_button
 from .ui import Select, Switch, mark, menu
 
 KNOWN = pathlib.Path.home() / ".claude" / "plugins" / "known_marketplaces.json"
@@ -76,7 +77,7 @@ class Row(QWidget):
     clicked = Signal(object)
 
     def __init__(self, payload):
-        super().__init__(); self.payload = payload; self.setObjectName("trow"); self.setCursor(Qt.CursorShape.PointingHandCursor)
+        super().__init__(); self.payload = payload; self.setObjectName("trow"); self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True); self.setCursor(Qt.CursorShape.PointingHandCursor)
 
     def mousePressEvent(self, e):
         if e.button() == Qt.MouseButton.LeftButton:
@@ -96,20 +97,22 @@ class PluginsPanel(QWidget):
         self.loaded_at = 0.0
         # sub-abas
         self.sb = {}
-        sub = QHBoxLayout(); sub.setSpacing(4)
+        sub = QHBoxLayout(); sub.setSpacing(2); sub.setContentsMargins(4, 4, 4, 4)
         for key, label in (("installed", "Instalados"), ("discover", "Descobrir"), ("markets", "Marketplaces")):
             b = QPushButton(label); b.setObjectName("tab"); b.setCheckable(True); b.setCursor(Qt.CursorShape.PointingHandCursor)
             b.clicked.connect(lambda _=False, k=key: self.set_sub(k)); self.sb[key] = b; sub.addWidget(b)
         sub.addStretch()
-        self.reload_b = QPushButton("↻"); self.reload_b.setObjectName("attx"); self.reload_b.setToolTip("Recarregar"); self.reload_b.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.reload_b = icon_button("refresh", "Recarregar")
         sub.addWidget(self.reload_b)
-        self.search = QLineEdit(); self.search.setObjectName("search"); self.search.setPlaceholderText("Buscar plugins…")
+        self.subbar = QFrame(); self.subbar.setObjectName("tabbar"); self.subbar.setLayout(sub)
+        self.search = QLineEdit(); self.search.setObjectName("search"); self.search.setPlaceholderText("Buscar plugins…"); self.search.addAction(icons.icon("search", render.MUTED, 16), QLineEdit.ActionPosition.LeadingPosition)
         self.market = Select(); self.market.hide()
         self.refresh_b = QPushButton("Atualizar"); self.refresh_b.setObjectName("ghost"); self.refresh_b.setCursor(Qt.CursorShape.PointingHandCursor); self.refresh_b.hide()
         self.refresh_b.setToolTip("Baixa de novo os catálogos dos marketplaces")
         srow = QHBoxLayout(); srow.setSpacing(6); srow.addWidget(self.search, 1); srow.addWidget(self.market); srow.addWidget(self.refresh_b)
         self.list = QListWidget(); self.list.setVerticalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
-        self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff); self.list.setSpacing(2)
+        self.list.setStyleSheet("QListWidget::item{padding:0;margin:0;} QListWidget::item:hover,QListWidget::item:selected{background:transparent;}")
         # adicionar marketplace
         self.add_in = QLineEdit(); self.add_in.setObjectName("search"); self.add_in.setPlaceholderText("owner/repo ou URL do marketplace")
         self.add_b = QPushButton("Adicionar"); self.add_b.setObjectName("run"); self.upd_b = QPushButton("Atualizar todos"); self.upd_b.setObjectName("ghost")
@@ -120,7 +123,7 @@ class PluginsPanel(QWidget):
         self.info.setStyleSheet(f"QTextBrowser{{background:{render.PANEL};border:1px solid {render.BORDER};border-radius:12px;padding:6px;font-family:'JetBrains Mono','Noto Sans Mono',monospace;font-size:11px;color:{render.SOFT};}}")
         self.status = QLabel(); self.status.setObjectName("stat"); self.status.setWordWrap(True)
         lay = QVBoxLayout(self); lay.setContentsMargins(0, 0, 0, 0); lay.setSpacing(8)
-        lay.addLayout(sub); lay.addLayout(srow); lay.addWidget(self.mrow); lay.addWidget(self.list, 1); lay.addWidget(self.info); lay.addWidget(self.status)
+        lay.addWidget(self.subbar); lay.addLayout(srow); lay.addWidget(self.mrow); lay.addWidget(self.list, 1); lay.addWidget(self.info); lay.addWidget(self.status)
         self.search.textChanged.connect(self.populate); self.market.currentIndexChanged.connect(self.populate)
         self.reload_b.clicked.connect(self.reload)
         self.add_b.clicked.connect(self.add_market); self.upd_b.clicked.connect(self.update_markets); self.refresh_b.clicked.connect(self.update_markets)
@@ -183,16 +186,16 @@ class PluginsPanel(QWidget):
         self.list.clear()
         q = self.search.text().strip().lower()
         if self.loading and not self.svc.installed and not self.svc.available:
-            e = QListWidgetItem("⏳  Carregando o marketplace…"); e.setFlags(Qt.ItemFlag.NoItemFlags); self.list.addItem(e); return
+            self._item(EmptyState("vazio-conexoes", "Carregando o marketplace…", "Pode levar alguns segundos na primeira vez.", compact=True), 200); return
         if self.error and not self.svc.available:
-            e = QListWidgetItem("Não consegui carregar o marketplace.\n" + self.error[:160] + "\nClique em «Atualizar» para tentar de novo."); e.setFlags(Qt.ItemFlag.NoItemFlags); self.list.addItem(e); return
+            self._item(EmptyState("vazio-conexoes", "Não consegui carregar o marketplace", self.error[:140] + "  Use «Atualizar» para tentar de novo.", compact=True), 220); return
         if self.sub == "installed": self._installed(q)
         elif self.sub == "discover": self._discover(q)
         else: self._markets()
         sb.setValue(pos)
 
     def _item(self, widget, h=64):
-        it = QListWidgetItem(); it.setSizeHint(QSize(0, h)); it.setFlags(Qt.ItemFlag.ItemIsEnabled)
+        it = QListWidgetItem(); it.setSizeHint(QSize(0, h + 6)); it.setFlags(Qt.ItemFlag.ItemIsEnabled)
         self.list.addItem(it); self.list.setItemWidget(it, widget)
 
     def _installed(self, q):
@@ -201,7 +204,7 @@ class PluginsPanel(QWidget):
         for p in sorted(rows, key=lambda p: (not p.get("enabled"), p["id"])):
             name, _, mk = p["id"].partition("@")
             row = Row(p); row.clicked.connect(self.show_details)
-            lay = QHBoxLayout(row); lay.setContentsMargins(8, 6, 8, 6); lay.setSpacing(10)
+            lay = QHBoxLayout(row); lay.setContentsMargins(10, 8, 8, 8); lay.setSpacing(10)
             lay.addWidget(_avatar(name))
             col = QVBoxLayout(); col.setSpacing(1)
             t = QLabel(name); t.setObjectName("cardTitle")
@@ -214,12 +217,11 @@ class PluginsPanel(QWidget):
                 tag = QLabel("sincronizado"); tag.setObjectName("cardSub"); tag.setToolTip("Vem da sua conta: dá para ligar e desligar aqui, mas não desinstalar"); lay.addWidget(tag)
             sw = Switch(); sw.setChecked(bool(p.get("enabled"))); sw.setToolTip("Ligado" if p.get("enabled") else "Desligado")
             sw.toggled.connect(lambda v, pid=p["id"]: self.toggle(pid, v)); lay.addWidget(sw)
-            more = QToolButton(); more.setText("⋯"); more.setCursor(Qt.CursorShape.PointingHandCursor)
-            more.setStyleSheet(f"QToolButton{{background:transparent;color:{render.MUTED};border:none;font-size:16px;padding:0 4px;}}QToolButton:hover{{color:{render.TEXT};}}QToolButton::menu-indicator{{image:none;}}")
+            more = icon_button("more", "Ações")
             more.clicked.connect(lambda _=False, pl=p, b=more: self._menu(pl, b)); lay.addWidget(more)
             self._item(row)
         if not rows:
-            e = QListWidgetItem("Nenhum plugin encontrado."); e.setFlags(Qt.ItemFlag.NoItemFlags); self.list.addItem(e)
+            self._item(EmptyState("vazio-conexoes", "Nenhum plugin encontrado", "Instale pela aba Descobrir.", compact=True), 200)
 
     def _menu(self, p, btn):
         m = menu(self)
@@ -266,7 +268,7 @@ class PluginsPanel(QWidget):
         if total > 60:
             e = QListWidgetItem(f"Mostrando 60 de {total}. Use a busca para achar outros."); e.setFlags(Qt.ItemFlag.NoItemFlags); self.list.addItem(e)
         if not rows:
-            e = QListWidgetItem("Nada encontrado."); e.setFlags(Qt.ItemFlag.NoItemFlags); self.list.addItem(e)
+            self._item(EmptyState("vazio-conexoes", "Nada encontrado", "Tente outra palavra.", compact=True), 200)
 
     def _markets(self):
         self.sb["markets"].setText(f"Marketplaces ({len(self.svc.marketplaces)})")
