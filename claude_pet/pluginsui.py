@@ -185,7 +185,7 @@ class PluginsPanel(QWidget):
         if self.loading and not self.svc.installed and not self.svc.available:
             e = QListWidgetItem("⏳  Carregando o marketplace…"); e.setFlags(Qt.ItemFlag.NoItemFlags); self.list.addItem(e); return
         if self.error and not self.svc.available:
-            e = QListWidgetItem("✕  Não consegui carregar o marketplace.\n" + self.error[:160] + "\nClique em ↻ para tentar de novo."); e.setFlags(Qt.ItemFlag.NoItemFlags); self.list.addItem(e); return
+            e = QListWidgetItem("Não consegui carregar o marketplace.\n" + self.error[:160] + "\nClique em «Atualizar» para tentar de novo."); e.setFlags(Qt.ItemFlag.NoItemFlags); self.list.addItem(e); return
         if self.sub == "installed": self._installed(q)
         elif self.sub == "discover": self._discover(q)
         else: self._markets()
@@ -257,7 +257,7 @@ class PluginsPanel(QWidget):
             for w in (t, s, d): w.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
             col.addWidget(t); col.addWidget(s); col.addWidget(d); lay.addLayout(col, 1)
             if pid in inst:
-                ok = QLabel("Instalado ✓"); ok.setObjectName("cardSub"); lay.addWidget(ok)
+                ok = QLabel("Instalado"); ok.setObjectName("cardSub"); lay.addWidget(ok)
             else:
                 confirming = self.confirm_id == "install:" + pid
                 b = QPushButton("Confirmar" if confirming else "Instalar"); b.setObjectName("run" if confirming else "ghost"); b.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -286,10 +286,10 @@ class PluginsPanel(QWidget):
     # ---- acoes
     def _done(self, what: str):
         def cb(ok, out, err):
-            msg = (out or "").strip().splitlines()[-1:] if ok else [("✕ Não deu certo: " + " ".join((err or out or "falhou").split()))[:260]]
+            msg = (out or "").strip().splitlines()[-1:] if ok else [("Não deu certo: " + " ".join((err or out or "falhou").split()))[:260]]
             self.loading = False
             self.reload()
-            self.status.setText(("✓ " + what + (" · " + msg[0] if msg else "") + ". O chat do pet já usa; reinicie terminais abertos.") if ok else msg[0])
+            self.status.setText((what + (" · " + msg[0] if msg else "") + ". O chat do pet já usa; reinicie terminais abertos.") if ok else msg[0])
             if ok: self.changed.emit()
         return cb
 

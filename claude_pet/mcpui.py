@@ -4,8 +4,9 @@ import time
 from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, Qt, Signal
 from PySide6.QtWidgets import QLabel, QMessageBox, QPushButton, QScrollArea, QVBoxLayout, QWidget
 
-from . import mcps, profiles, render
+from . import icons, mcps, profiles, render
 from .agentsui import AgentRow
+from .widgets import EmptyState, SectionHeader
 from .settings import Settings
 from .term import open_in_terminal
 
@@ -73,16 +74,18 @@ class McpPanel(QScrollArea):
         l = QLabel(text); l.setWordWrap(True); l.setStyleSheet(style or f"color:{render.SOFT};font-family:Inter;font-size:11px;"); return l
 
     def _head(self, text):
-        return self._label(text, f"color:{render.MUTED};font-size:10px;font-weight:700;letter-spacing:1px;margin-top:10px;")
+        return SectionHeader(text)
 
     def rebuild(self):
         while self.lay.count():
             w = self.lay.takeAt(0).widget()
             if w: w.deleteLater()
-        self.lay.addWidget(self._label("Os MCPs ligam o Claude a outros serviços (docs, agenda, e-mail, navegador…). Cada um que fica ligado coloca as ferramentas dele "
-                                       "no contexto, então desligue o que você não usa: o chat do pet fica mais leve. Desligar aqui vale só para o pet; o seu Claude Code não muda."))
+        info = self._label("Os MCPs ligam o Claude a outros serviços (docs, agenda, e-mail, navegador…). Cada um que fica ligado coloca as ferramentas dele "
+                                       "no contexto, então desligue o que você não usa: o chat do pet fica mais leve. Desligar aqui vale só para o pet; o seu Claude Code não muda.",
+                           f"color:{render.SOFT};font-family:Inter;font-size:11px;background:#2d2c2a;border:1px solid {render.BORDER};border-radius:14px;padding:10px 12px;")
+        self.lay.addWidget(info)
         if self.svc.loading and not self.svc.items:
-            self.lay.addWidget(self._label("Verificando as conexões… (leva alguns segundos)"))
+            self.lay.addWidget(EmptyState("vazio-conexoes", "Verificando as conexões…", "Leva alguns segundos: o Claude testa cada uma."))
         elif self.svc.error and not self.svc.items:
             self.lay.addWidget(self._label("Não consegui listar: " + self.svc.error, f"color:{render.ACCENT};font-size:11px;"))
         configured = [m for m in self.svc.items if m.configured]
@@ -99,7 +102,7 @@ class McpPanel(QScrollArea):
         self.lay.addWidget(self._label("Conectores do claude.ai (Google Drive, Slack, Notion…) se gerenciam em claude.ai/settings/connectors; depois de conectar, aparecem aqui.",
                                        f"color:{render.MUTED};font-size:10px;margin-top:8px;"))
         b = QPushButton("Atualizar"); b.setObjectName("ghost"); b.setCursor(Qt.CursorShape.PointingHandCursor); b.clicked.connect(self.svc.refresh); b.setFixedWidth(100)
-        self.lay.addWidget(b); self.lay.addStretch()
+        b.setIcon(icons.icon("refresh", render.SOFT, 15)); self.lay.addWidget(b); self.lay.addStretch()
 
     def _row(self, m):
         off = m.name in (profiles.get_pref(self.settings, self.cwd_provider(), "mcp_off") or [])
@@ -109,7 +112,7 @@ class McpPanel(QScrollArea):
             acts.append(("Entrar…", lambda n=m.name: self._login(n)))
         if m.removable:
             acts.append(("Remover…", lambda n=m.name: self._remove(n)))
-        return AgentRow("●", mcps.STATE_COLOR.get(m.state, "#9c9a92"), m.name, sub, actions=acts, switch=(not off, lambda on, n=m.name: self._toggle(n, on)), dim=off)
+        return AgentRow("●", mcps.STATE_COLOR.get(m.state, "#9c9a92"), m.title, sub, actions=acts, switch=(not off, lambda on, n=m.name: self._toggle(n, on)), dim=off)
 
     def _toggle(self, name: str, on: bool):
         cwd = self.cwd_provider(); cur = [n for n in (profiles.get_pref(self.settings, cwd, "mcp_off") or []) if n != name]

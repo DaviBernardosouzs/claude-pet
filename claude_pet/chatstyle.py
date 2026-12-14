@@ -12,7 +12,7 @@ QPushButton.flat:hover {{ background:{render.PANEL}; color:{render.TEXT}; }}
 QPushButton.flat:focus {{ border:1px solid {render.ACCENT}; color:{render.TEXT}; }}
 QPushButton.flat[on="true"] {{ color:{render.ACCENT}; background:#3a2a24; }}
 QPushButton:focus {{ outline:none; }}
-QPushButton#tab:hover {{ color:{render.TEXT}; background:#2e2d2b; }}
+QPushButton#tab:hover {{ color:{render.TEXT}; background:#3a3937; }}
 QPushButton#tab:focus, QPushButton#chip:focus, QPushButton#mchip:focus, QPushButton#act:focus, QPushButton#tmpl:focus, QPushButton#ghost:focus, QPushButton#run:focus, QPushButton#warnbtn:focus {{ border:1px solid {render.ACCENT}; }}
 QLineEdit:focus {{ border:1px solid {render.ACCENT}; }}
 QFrame#composer[focus="true"] {{ border:1px solid {render.ACCENT}; }}
@@ -25,8 +25,10 @@ QScrollBar::handle:vertical:hover {{ background:#5c5b56; }}
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height:0; }}
 QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background:transparent; }}
 QLineEdit#search {{ background:{render.PANEL}; border:1px solid {render.BORDER}; border-radius:12px; padding:7px 12px; color:{render.TEXT}; font-family:Inter; font-size:12px; }}
-QPushButton#tab {{ background:transparent; color:{render.MUTED}; border:none; border-radius:10px; padding:5px 6px; font-family:Inter; font-size:11px; }}
-QPushButton#tab:checked {{ background:{render.PANEL}; color:{render.TEXT}; }}
+QScrollArea, QScrollArea > QWidget > QWidget {{ background:{render.BG}; border:none; }}
+QFrame#tabbar {{ background:{render.PANEL}; border:1px solid {render.BORDER}; border-radius:16px; }}
+QPushButton#tab {{ background:transparent; color:{render.MUTED}; border:none; border-radius:12px; padding:6px 9px; font-family:Inter; font-size:11px; font-weight:600; }}
+QPushButton#tab:checked {{ background:#454340; color:{render.TEXT}; }}
 QListWidget {{ background:{render.BG}; border:none; outline:none; font-family:Inter; font-size:12px; }}
 QListWidget::item {{ padding:8px 10px; border-radius:10px; color:{render.SOFT}; }}
 QListWidget::item:hover {{ background:#2e2d2b; }}
@@ -77,8 +79,18 @@ QPushButton#tmpl:hover {{ border-color:{render.ACCENT}; color:{render.TEXT}; }}
 QPushButton#run {{ background:{render.ACCENT}; color:#fff; border:none; border-radius:10px; padding:7px 14px; font-family:Inter; font-size:12px; font-weight:700; }}
 QPushButton#run:hover {{ background:#e8896a; }}
 QLabel#stat {{ color:{render.MUTED}; font-family:Inter; font-size:11px; }}
-QWidget#trow {{ background:transparent; border-radius:12px; }}
-QWidget#trow:hover {{ background:#2e2d2b; }}
+QWidget#trow {{ background:{render.PANEL}; border:1px solid {render.BORDER}; border-radius:14px; }}
+QWidget#trow:hover {{ background:#353533; border-color:#57554f; }}
+QLabel#sect {{ color:{render.MUTED}; font-family:Inter; font-size:10px; font-weight:700; letter-spacing:1.3px; }}
+QLabel#count {{ background:#3d3d3a; color:{render.SOFT}; border-radius:9px; padding:1px 7px; font-family:Inter; font-size:10px; font-weight:700; min-width:14px; }}
+QToolButton#iconbtn {{ background:transparent; border:none; border-radius:9px; padding:6px; }}
+QToolButton#iconbtn:hover {{ background:#454340; }}
+QWidget#empty {{ border:1.5px dashed #4a4945; border-radius:20px; background:transparent; }}
+QLabel#emptyTitle {{ color:{render.TEXT}; font-family:Inter; font-size:14px; font-weight:600; background:transparent; border:none; }}
+QLabel#emptyHint {{ color:{render.MUTED}; font-family:Inter; font-size:11px; background:transparent; border:none; }}
+QWidget#card {{ background:{render.PANEL}; border:1px solid {render.BORDER}; border-radius:16px; }}
+QLabel#bignum {{ color:{render.TEXT}; font-family:'Source Serif 4','Noto Serif',serif; font-size:22px; font-weight:600; background:transparent; border:none; }}
+QLabel#bigsub {{ color:{render.MUTED}; font-family:Inter; font-size:11px; background:transparent; border:none; }}
 QFrame#warnbar {{ background:#3a2f24; border:1px solid #6a4a2e; border-radius:12px; }}
 QLabel#warntxt {{ color:{render.SOFT}; font-family:Inter; font-size:11px; }}
 QPushButton#warnbtn {{ background:{render.ACCENT}; color:#fff; border:none; border-radius:9px; padding:5px 10px; font-family:Inter; font-size:11px; font-weight:700; }}

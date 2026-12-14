@@ -249,7 +249,7 @@ class EconomyPanel(QScrollArea):
     def _tip(self, text):
         f = QWidget(); f.setStyleSheet("QWidget#tip{background:#3a2f24;border:1px solid #6a4a2e;border-radius:12px;}")
         f.setObjectName("tip"); l = QVBoxLayout(f); l.setContentsMargins(12, 9, 12, 9)
-        t = QLabel("💡 " + text if False else text); t.setWordWrap(True); t.setStyleSheet(f"color:{render.SOFT};font-family:Inter;font-size:11px;background:transparent;border:none;")
+        t = QLabel(text); t.setWordWrap(True); t.setStyleSheet(f"color:{render.SOFT};font-family:Inter;font-size:11px;background:transparent;border:none;")
         l.addWidget(t); return f
 
     def _row(self, title, sub, tok, mx, enabled=True, pid=None, synced=False, warn=False):
@@ -312,7 +312,7 @@ class EconomyPanel(QScrollArea):
     def _rtk_button(self):
         from . import rtk
         st = rtk.state()
-        b = QPushButton({"ativo": "✓ Ativo · ver economia", "sem-hook": "Ligar no Claude…", "ausente": "Instalar…"}[st]); b.setObjectName("ghost" if st == "ativo" else "primary")
+        b = QPushButton({"ativo": "Ativo · ver economia", "sem-hook": "Ligar no Claude…", "ausente": "Instalar…"}[st]); b.setObjectName("ghost" if st == "ativo" else "primary")
         b.setCursor(Qt.CursorShape.PointingHandCursor)
         b.clicked.connect(lambda: self._rtk_click(rtk.state())); self._rtk_b = b; return b
 
@@ -322,7 +322,7 @@ class EconomyPanel(QScrollArea):
         b = getattr(self, "_rtk_b", None)
         if b is not None:
             try:
-                st = rtk.state(); b.setText({"ativo": "✓ Ativo · ver economia", "sem-hook": "Ligar no Claude…", "ausente": "Instalar…"}[st]); b.setObjectName("ghost" if st == "ativo" else "primary")
+                st = rtk.state(); b.setText({"ativo": "Ativo · ver economia", "sem-hook": "Ligar no Claude…", "ausente": "Instalar…"}[st]); b.setObjectName("ghost" if st == "ativo" else "primary")
                 b.style().unpolish(b); b.style().polish(b)
             except RuntimeError:
                 self._rtk_b = None

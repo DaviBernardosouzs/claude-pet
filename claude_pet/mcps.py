@@ -12,6 +12,16 @@ class Mcp:
     status: str = ""
 
     @property
+    def title(self) -> str:
+        """Nome para mostrar: sem os prefixos tecnicos ('claude.ai ', 'plugin:grupo:')."""
+        if self.name.startswith("claude.ai "):
+            return self.name[len("claude.ai "):]
+        if self.name.startswith("plugin:"):
+            parts = self.name.split(":")
+            return parts[-1].title() if len(parts) > 2 else self.name[7:]
+        return self.name
+
+    @property
     def kind(self) -> str:
         if self.name.startswith("claude.ai "): return "conector do claude.ai"
         if self.name.startswith("plugin:"): return "plugin"

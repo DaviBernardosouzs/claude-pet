@@ -2,13 +2,14 @@
 import os
 from PySide6.QtCore import QEvent, QSize, Qt, Signal
 from .settings import Settings
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QLineEdit, QListWidget, QListWidgetItem, QVBoxLayout, QWidget
-from . import history
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QSizePolicy, QPushButton, QLineEdit, QListWidget, QListWidgetItem, QVBoxLayout, QWidget
+from . import history, icons, render
 from .tasks import Task, TaskManager
 from .agentsui import AgentsPanel
 from .pluginsui import PluginsPanel
 from .mcpui import McpPanel
 from .dashui import DashPanel
+from .widgets import EmptyState
 from .economy import EconomyPanel
 
 
@@ -66,26 +67,28 @@ class HistoryPanel(QWidget):
         self.economy_panel = EconomyPanel(cwd_provider)
         self.mode = "tasks"                 # tasks | recent | projects | memory | plugins
         self.current = None                 # projeto aberto na aba Projetos
-        self.search = QLineEdit(); self.search.setObjectName("search"); self.search.setPlaceholderText("Buscar…")
-        self.tabs = {}
-        tabs = QHBoxLayout()
+        self.search = QLineEdit(); self.search.setObjectName("search"); self.search.setPlaceholderText("Buscar…"); self.search.addAction(icons.icon("search", render.MUTED, 16), QLineEdit.ActionPosition.LeadingPosition)
+        self.tabs = {}; self.tab_labels = {}
+        tabs = QHBoxLayout(); tabs.setContentsMargins(4, 4, 4, 4); tabs.setSpacing(2)
+        ICON = {"tasks": "bot", "recent": "clock", "projects": "folder", "memory": "book", "plugins": "blocks", "mcp": "plug", "dash": "chart", "economy": "zap"}
         for key, label in (("tasks", "Agentes"), ("recent", "Recentes"), ("projects", "Projetos"), ("memory", "Memória"), ("plugins", "Plugins"), ("mcp", "Conexões"), ("dash", "Painel"), ("economy", "Economia")):
-            b = QPushButton(label); b.setObjectName("tab"); b.setCheckable(True); b.setCursor(Qt.CursorShape.PointingHandCursor)
-            b.clicked.connect(lambda _=False, k=key: self.set_mode(k)); self.tabs[key] = b; tabs.addWidget(b)
+            b = QPushButton(); b.setObjectName("tab"); b.setCheckable(True); b.setCursor(Qt.CursorShape.PointingHandCursor); b.setToolTip(label); b.setAccessibleName(label)
+            b.setIconSize(QSize(17, 17)); b.clicked.connect(lambda _=False, k=key: self.set_mode(k)); self.tabs[key] = b; self.tab_labels[key] = (label, ICON[key]); tabs.addWidget(b)
         tabs.addStretch()
+        self.tabbar = QFrame(); self.tabbar.setObjectName("tabbar"); self.tabbar.setLayout(tabs); self.tabbar.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         self.list = QListWidget(); self.list.setVerticalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
         self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff); self.list.setTextElideMode(Qt.TextElideMode.ElideRight)
         lay = QVBoxLayout(self); lay.setContentsMargins(14, 6, 14, 10); lay.setSpacing(8)
         # cabecalho da pagina do projeto
         self.detail = QWidget(); self.detail.setObjectName("detail")
-        self.back_b = QPushButton("‹  Todos os projetos"); self.back_b.setObjectName("back"); self.back_b.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.back_b = QPushButton(" Todos os projetos"); self.back_b.setObjectName("back"); self.back_b.setCursor(Qt.CursorShape.PointingHandCursor)
         self.d_av = QHBoxLayout(); self.d_title = QLabel(); self.d_title.setObjectName("cardTitle"); self.d_sub = QLabel(); self.d_sub.setObjectName("cardSub")
-        self.d_new = QPushButton("＋  Novo chat"); self.d_new.setObjectName("primary")
+        self.d_new = QPushButton("  Novo chat"); self.d_new.setObjectName("primary")
         self.d_mem = QPushButton("Memória"); self.d_mem.setObjectName("ghost")
-        self.d_term = QPushButton(">_  Terminal"); self.d_term.setObjectName("ghost")
-        self.d_prof = QPushButton("Perfil"); self.d_prof.setObjectName("ghost")
-        for b in (self.d_new, self.d_mem, self.d_term, self.d_prof, self.back_b):
-            b.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.d_term = QPushButton("  Terminal"); self.d_term.setObjectName("ghost")
+        self.d_prof = QPushButton("  Perfil"); self.d_prof.setObjectName("ghost")
+        for b, ic, col in ((self.d_new, "plus", "#ffffff"), (self.d_mem, "book", render.SOFT), (self.d_term, "terminal", render.SOFT), (self.d_prof, "sparkle", render.SOFT), (self.back_b, "chevron-left", render.MUTED)):
+            b.setCursor(Qt.CursorShape.PointingHandCursor); b.setIcon(icons.icon(ic, col, 16)); b.setIconSize(QSize(16, 16))
         dl = QVBoxLayout(self.detail); dl.setContentsMargins(14, 12, 14, 12); dl.setSpacing(10)
         top = QHBoxLayout(); top.setSpacing(12); top.addLayout(self.d_av)
         tc = QVBoxLayout(); tc.setSpacing(1); tc.addWidget(self.d_title); tc.addWidget(self.d_sub); top.addLayout(tc, 1)
@@ -97,7 +100,8 @@ class HistoryPanel(QWidget):
         self.d_mem.clicked.connect(self._project_memory)
         self.d_term.clicked.connect(lambda: self.open_terminal.emit(self.current))
         self.d_prof.clicked.connect(lambda: self.open_profile.emit(self.current.cwd))
-        lay.addWidget(self.search); lay.addLayout(tabs); lay.addWidget(self.back_b); lay.addWidget(self.detail); lay.addWidget(self.list, 1); lay.addWidget(self.tasks_panel, 1); lay.addWidget(self.plugins_panel, 1); lay.addWidget(self.mcp_panel, 1); lay.addWidget(self.dash_panel, 1); lay.addWidget(self.economy_panel, 1)
+        self.empty_w = EmptyState("vazio-historico", ""); self.empty_w.hide()
+        lay.addWidget(self.tabbar); lay.addWidget(self.search); lay.addWidget(self.back_b); lay.addWidget(self.detail); lay.addWidget(self.list, 1); lay.addWidget(self.empty_w, 1); lay.addWidget(self.tasks_panel, 1); lay.addWidget(self.plugins_panel, 1); lay.addWidget(self.mcp_panel, 1); lay.addWidget(self.dash_panel, 1); lay.addWidget(self.economy_panel, 1)
         self.list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu); self.list.customContextMenuRequested.connect(self._context)
         self.search.textChanged.connect(self.populate); self.list.itemClicked.connect(self._clicked); self.list.itemActivated.connect(self._clicked)
         self.search.installEventFilter(self); self.search.returnPressed.connect(self._first_item)
@@ -158,7 +162,7 @@ class HistoryPanel(QWidget):
             self._head("FIXADAS")
             for pr, sess in sorted(pins, key=lambda t: self.settings.pinned.index(t[1].id)):
                 sub = f"{pr.name} · {history.ago(sess.mtime)}" if with_project else history.ago(sess.mtime)
-                it = QListWidgetItem(f"📌 {sess.title[:68]}\n{sub}"); it.setData(Qt.ItemDataRole.UserRole, ("session", pr, sess)); self.list.addItem(it)
+                it = QListWidgetItem(icons.icon("pin", render.ACCENT, 14), f"{sess.title[:68]}\n{sub}"); it.setData(Qt.ItemDataRole.UserRole, ("session", pr, sess)); self.list.addItem(it)
             rows = [(pr, sess) for pr, sess in rows if sess.id not in self.settings.pinned]
         for pr, sess in rows:
             b = _bucket(sess.mtime)
@@ -174,7 +178,8 @@ class HistoryPanel(QWidget):
     def populate(self):
         q = self.search.text().strip().lower()
         for k, b in self.tabs.items():
-            b.setChecked(k == self.mode)
+            b.setChecked(k == self.mode); label, ic = self.tab_labels[k]
+            b.setText(label if k == self.mode else ""); b.setIcon(icons.icon(ic, render.ACCENT if k == self.mode else render.MUTED, 17, 1.9))     # so a aba aberta mostra o nome: cabe todas na barra
         is_tasks, is_plugins, is_eco, is_mcp, is_dash = self.mode == "tasks", self.mode == "plugins", self.mode == "economy", self.mode == "mcp", self.mode == "dash"
         self.tasks_panel.setVisible(is_tasks); self.plugins_panel.setVisible(is_plugins); self.economy_panel.setVisible(is_eco); self.mcp_panel.setVisible(is_mcp); self.dash_panel.setVisible(is_dash)
         self.list.setVisible(not (is_tasks or is_plugins or is_eco or is_mcp or is_dash)); self.search.setVisible(not (is_tasks or is_plugins or is_eco or is_mcp or is_dash))
@@ -187,7 +192,7 @@ class HistoryPanel(QWidget):
         self.list.clear()
         in_detail = self.mode == "projects" and self.current is not None
         self.detail.setVisible(in_detail); self.back_b.setVisible(in_detail or (self.mode == "memory" and self.mem_filter is not None))
-        self.back_b.setText("‹  Todos os projetos" if in_detail else "‹  Voltar ao projeto")
+        self.back_b.setText(" Todos os projetos" if in_detail else " Voltar ao projeto")
         if in_detail:
             self._show_detail()
         home = str(history.pathlib.Path.home())
@@ -221,7 +226,19 @@ class HistoryPanel(QWidget):
                 for title, path in rows:
                     it = QListWidgetItem(title); it.setData(Qt.ItemDataRole.UserRole, ("memory", title, path)); self.list.addItem(it)
         if self.list.count() == 0:
-            e = QListWidgetItem("Nada encontrado."); e.setFlags(Qt.ItemFlag.NoItemFlags); self.list.addItem(e)
+            self._show_empty(q)
+        else:
+            self.empty_w.hide(); self.list.show()
+
+    def _show_empty(self, q: str):
+        """Lista vazia: mascote e uma frase que diz o que fazer, em vez de um 'nada encontrado' seco."""
+        scene, title, hint = {"recent": ("vazio-historico", "Nenhuma conversa ainda", "As conversas do Claude Code aparecem aqui, a de hoje no topo."),
+                              "projects": ("vazio-historico", "Nenhum projeto ainda", "Os projetos aparecem depois que você usa o Claude Code em uma pasta."),
+                              "memory": ("vazio-memoria", "Nenhuma memória ainda", "As memórias que o Claude guarda por projeto aparecem aqui.")}.get(self.mode, ("vazio-historico", "Nada por aqui", ""))
+        if q:
+            title, hint = f"Nada encontrado para «{q[:30]}»", "Tente outra palavra."
+        new = EmptyState(scene, title, hint); self.layout().replaceWidget(self.empty_w, new); self.empty_w.deleteLater(); self.empty_w = new; self.layout().setStretchFactor(new, 1)
+        self.list.hide(); self.empty_w.show()
 
     def _context(self, pos):
         it = self.list.itemAt(pos); d = it.data(Qt.ItemDataRole.UserRole) if it else None

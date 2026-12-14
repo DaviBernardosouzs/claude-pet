@@ -1,9 +1,10 @@
 """Aba Painel: o que voce e os agentes fizeram nos ultimos 7 dias."""
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QPainter
-from PySide6.QtWidgets import QGridLayout, QLabel, QScrollArea, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QScrollArea, QVBoxLayout, QWidget
 
 from . import llm, render, stats
+from .widgets import IconBadge, SectionHeader
 
 class DayBars(QWidget):
     """Barras simples: um valor por dia, com o numero em cima."""
@@ -20,7 +21,7 @@ class DayBars(QWidget):
         mx = max(max(v for _, v in self.rows), 1); n = len(self.rows); gap = 8; w = (self.width() - gap * (n - 1)) / n; h = self.height() - 34
         for i, (label, v) in enumerate(self.rows):
             x = i * (w + gap); bh = max(h * v / mx, 2 if v else 0)
-            p.setPen(Qt.PenStyle.NoPen); p.setBrush(QColor(self.color if v else render.BORDER)); p.drawRoundedRect(QRectF(x, 16 + h - bh, w, max(bh, 2)), 4, 4)
+            p.setPen(Qt.PenStyle.NoPen); p.setBrush(QColor(self.color if v else render.BORDER)); p.drawRoundedRect(QRectF(x, 16 + h - bh, w, max(bh, 3)), 6, 6)
             p.setPen(QColor(render.SOFT)); p.drawText(QRectF(x - 4, 0, w + 8, 14), Qt.AlignmentFlag.AlignCenter, str(v) if v else "")
             p.setPen(QColor(render.MUTED)); p.drawText(QRectF(x - 4, h + 20, w + 8, 14), Qt.AlignmentFlag.AlignCenter, label)
 
@@ -39,13 +40,14 @@ class DashPanel(QScrollArea):
         if self.isVisible():
             self.rebuild()
 
-    def _card(self, big: str, small: str):
-        w = QWidget(); w.setObjectName("trow"); l = QVBoxLayout(w); l.setContentsMargins(12, 8, 12, 8); l.setSpacing(0)
-        a = QLabel(big); a.setStyleSheet(f"color:{render.TEXT};font-family:'Source Serif 4','Noto Serif',serif;font-size:20px;font-weight:600;background:transparent;")
-        b = QLabel(small); b.setObjectName("cardSub"); l.addWidget(a); l.addWidget(b); return w
+    def _card(self, big: str, small: str, icon: str = "check", color: str = "#d97757"):
+        w = QWidget(); w.setObjectName("card"); w.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True); l = QHBoxLayout(w); l.setContentsMargins(12, 12, 12, 12); l.setSpacing(10)
+        col = QVBoxLayout(); col.setSpacing(0)
+        a = QLabel(big); a.setObjectName("bignum"); b = QLabel(small); b.setObjectName("bigsub"); b.setWordWrap(True)
+        col.addWidget(a); col.addWidget(b); l.addWidget(IconBadge(icon, color)); l.addLayout(col, 1); return w
 
     def _head(self, text: str):
-        h = QLabel(text); h.setStyleSheet(f"color:{render.MUTED};font-size:10px;font-weight:700;letter-spacing:1px;margin-top:8px;"); return h
+        return SectionHeader(text)
 
     def rebuild(self):
         while self.lay.count():
@@ -53,10 +55,11 @@ class DashPanel(QScrollArea):
             if w: w.deleteLater()
         days = stats.week(self.mgr.tasks, self.sessions_provider()); tot, today = stats.total(days), days[-1]
         grid = QGridLayout(); grid.setSpacing(8)
-        cards = [(str(today.tasks), "agentes prontos hoje"), (stats.hm(today.seconds), "de agentes trabalhando hoje"), (str(tot.tasks), "agentes prontos na semana"),
-                 (stats.hm(tot.seconds), "de agentes na semana"), (str(tot.approved), f"resultados aprovados de {tot.tasks}"), (f"US$ {tot.cost:.2f}", "gasto pelos agentes na semana")]
-        for i, (big, small) in enumerate(cards):
-            grid.addWidget(self._card(big, small), i // 2, i % 2)
+        cards = [(str(today.tasks), "agentes prontos hoje", "bot", "#d97757"), (stats.hm(today.seconds), "de agentes trabalhando hoje", "clock", "#6a9bcc"),
+                 (str(tot.tasks), "agentes prontos na semana", "check", "#6fbf73"), (stats.hm(tot.seconds), "de agentes na semana", "zap", "#e5b94e"),
+                 (str(tot.approved), f"aprovados de {tot.tasks}", "review", "#8aa56b"), (f"US$ {tot.cost:.2f}", "gasto pelos agentes (semana)", "chart", "#b49fcc")]
+        for i, (big, small, ic, col) in enumerate(cards):
+            grid.addWidget(self._card(big, small, ic, col), i // 2, i % 2)
         gw = QWidget(); gw.setLayout(grid); self.lay.addWidget(gw)
         for title, key, color in (("AGENTES PRONTOS POR DIA", "tasks", render.ACCENT), ("ARQUIVOS MUDADOS PELOS AGENTES", "files", "#6a9bcc"), ("CONVERSAS COM O CLAUDE", "chats", "#8aa56b")):
             self.lay.addWidget(self._head(title)); b = DayBars(color); b.set_rows([(d.label, getattr(d, key)) for d in days]); self.lay.addWidget(b)

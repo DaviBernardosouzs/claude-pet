@@ -2,7 +2,7 @@
 from PySide6.QtCore import QPoint, QTimer, Qt, Signal
 from PySide6.QtGui import QColor, QKeyEvent, QPainter
 from PySide6.QtWidgets import QInputDialog, QListWidget, QListWidgetItem, QPlainTextEdit, QWidget
-from . import render
+from . import icons, render
 
 
 class CtxBar(QWidget):
@@ -59,7 +59,7 @@ class Composer(QPlainTextEdit):
             self.pop.hide(); return
         self.pop.clear()
         for kind, name, text, desc in self._all[:8]:
-            it = QListWidgetItem(("📝 " if kind == "prompt" else "⚡ ") + name + (f"   —  {desc}" if desc else "")); self.pop.addItem(it)
+            it = QListWidgetItem(icons.icon("edit" if kind == "prompt" else "sparkle", render.SOFT, 15), name + (f"   —  {desc}" if desc else "")); self.pop.addItem(it)
         self.pop.setCurrentRow(0)
         w = min(self.width(), 560); h = min(8, self.pop.count()) * 30 + 14
         self.pop.resize(w, h); self.pop.move(self.mapToGlobal(self.rect().topLeft()) - QPoint(0, h + 6)); self.pop.show()

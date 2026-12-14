@@ -9,6 +9,8 @@ from .bgagents import BgService, is_trusted, waiting_label
 from .schedules import DAYS, KINDS, Scheduler, describe, next_occurrence, valid_time, when_text
 from .tasks import Task, TaskManager, templates
 from .ui import Select, Switch, menu
+from .widgets import EmptyState, SectionHeader, glyph_widget, icon_button
+from . import icons
 
 MODELS = [("", "Padrão do Claude Code"), ("auto", "Automático (Haiku nos pedidos simples)"), ("fable", "Fable"), ("opus", "Opus"), ("sonnet", "Sonnet"), ("haiku", "Haiku")]
 STATUS = {"queued": ("◌", "#9c9a92", "na fila"), "running": ("●", "#d97757", "rodando"), "waiting": ("▲", "#e5b94e", "esperando você"),
@@ -26,12 +28,11 @@ class AgentRow(QWidget):
     clicked = Signal()
 
     def __init__(self, glyph, color, title, sub, actions=(), switch=None, dim=False, clickable=False):
-        super().__init__(); self.setObjectName("trow")
+        super().__init__(); self.setObjectName("trow"); self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self._clickable = clickable
         if clickable:
             self.setCursor(Qt.CursorShape.PointingHandCursor)
-        ic = QLabel(glyph); ic.setFixedWidth(22); ic.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        ic.setStyleSheet(f"color:{color};font-size:15px;font-weight:700;")
+        ic = glyph_widget(glyph, color)
         t = QLabel(title if len(title) < 50 else title[:49] + "…"); t.setObjectName("cardTitle")
         s = QLabel(sub); s.setObjectName("cardSub"); s.setWordWrap(False)
         if dim:
@@ -41,13 +42,12 @@ class AgentRow(QWidget):
         for w in (t, s):
             w.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred); w.setMinimumWidth(0)     # o texto se ajusta; nao empurra o interruptor para fora
         col = QVBoxLayout(); col.setSpacing(1); col.addWidget(t); col.addWidget(s)
-        row = QHBoxLayout(self); row.setContentsMargins(8, 6, 6, 6); row.setSpacing(8)
+        row = QHBoxLayout(self); row.setContentsMargins(10, 9, 8, 9); row.setSpacing(10)
         row.addWidget(ic); row.addLayout(col, 1)
         if switch is not None:
             sw = Switch(); sw.setChecked(switch[0]); sw.toggled.connect(switch[1]); row.addWidget(sw)
         if actions:
-            more = QToolButton(); more.setText("⋯"); more.setCursor(Qt.CursorShape.PointingHandCursor); more.setAccessibleName("Ações")
-            more.setStyleSheet(f"QToolButton{{background:transparent;color:{render.MUTED};border:none;font-size:16px;padding:0 6px;}}QToolButton:hover{{color:{render.TEXT};}}")
+            more = icon_button("more", "Ações")
             more.clicked.connect(lambda _=False, b=more: self._menu(actions, b)); row.addWidget(more)
 
     def _menu(self, actions, btn):
@@ -78,7 +78,7 @@ class AgentsPanel(QWidget):
         self.input.setAccessibleName("Delegar uma tarefa agora")
         self.run_b = QPushButton("Rodar"); self.run_b.setObjectName("run"); self.run_b.setCursor(Qt.CursorShape.PointingHandCursor)
         top = QHBoxLayout(); top.setSpacing(6); top.addWidget(self.input, 1); top.addWidget(self.run_b)
-        self.new_b = QPushButton("＋  Novo agente ou agendamento"); self.new_b.setObjectName("ghost"); self.new_b.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.new_b = QPushButton("  Novo agente ou agendamento"); self.new_b.setIcon(icons.icon("plus", render.SOFT, 16)); self.new_b.setObjectName("ghost"); self.new_b.setCursor(Qt.CursorShape.PointingHandCursor)
         self.build_form()
         self.info = QTextBrowser(); self.info.setFixedHeight(150); self.info.hide()
         self.info.setStyleSheet(f"QTextBrowser{{background:{render.PANEL};border:1px solid {render.BORDER};border-radius:12px;padding:6px;font-family:'JetBrains Mono','Noto Sans Mono',monospace;font-size:10px;color:{render.SOFT};}}")
@@ -151,7 +151,7 @@ class AgentsPanel(QWidget):
         self.form_open = not self.form_open
         self.form_scroll.setVisible(self.form_open); self.scroll.setVisible(not self.form_open); self.stat.setVisible(not self.form_open)
         if self.form_open: self.info.hide()
-        self.new_b.setText("✕  Fechar" if self.form_open else "＋  Novo agente ou agendamento")
+        self.new_b.setText("  Fechar" if self.form_open else "  Novo agente ou agendamento"); self.new_b.setIcon(icons.icon("close" if self.form_open else "plus", render.SOFT, 16))
         if self.form_open:
             self.f_err.hide(); self.f_prompt.setFocus(); self._fill_after()
         else:
@@ -207,7 +207,7 @@ class AgentsPanel(QWidget):
             self.bg.start_bg(prompt, cwd, name, model, lambda ok, info: self.toast.emit(
                 f"Agente em segundo plano: {name} ({info})" if ok else f"Não consegui iniciar «{name}»: {info}", "", None))
         else:
-            self.mgr.add(prompt, cwd, model=model, title=("⏱ " if origin else "") + name, origin=origin, isolate=isolate, max_minutes=max_minutes, max_cost=max_cost, priority=priority, deps=deps, max_retries=retries)
+            self.mgr.add(prompt, cwd, model=model, title=name, origin=origin, isolate=isolate, max_minutes=max_minutes, max_cost=max_cost, priority=priority, deps=deps, max_retries=retries)
 
     def _fill_after(self):
         """Lista as tarefas que ainda nao terminaram, para encadear: 'rodar so depois de…'."""
@@ -234,11 +234,11 @@ class AgentsPanel(QWidget):
         for j, b in enumerate(self.f_days): b.setChecked(j in s.days)
         self.f_min.setText(str(s.max_minutes) if s.max_minutes else ""); self.f_usd.setText(f"{s.max_cost:g}" if s.max_cost else ""); self.f_iso.setChecked(s.isolate)
         self._when_changed(); self.f_err.hide()
-        self.new_b.setText("✕  Cancelar edição")
+        self.new_b.setText("  Cancelar edição"); self.new_b.setIcon(icons.icon("close", render.SOFT, 16))
 
     def run_schedule(self, s):
         self.start(s.prompt, s.cwd, s.name, s.model, s.where, "agendado", s.isolate, s.max_minutes, s.max_cost)
-        self.toast.emit(f"⏱ Rodando agendado: {s.name}", "", None)
+        self.toast.emit(f"Rodando agendado: {s.name}", "", None)
 
     def quick_run(self):
         text = self.input.text().strip()
@@ -268,9 +268,11 @@ class AgentsPanel(QWidget):
             pass                       # fechando o app
 
     def _sect(self, text, n=None):
-        l = QLabel(text + (f"  ·  {n}" if n is not None else "")); l.setStyleSheet(SECT + "margin-top:10px;margin-left:8px;"); self.bl.addWidget(l)
+        self.bl.addWidget(SectionHeader(text, n))
 
-    def _empty(self, text):
+    def _empty(self, text, scene=None, title=""):
+        if scene:
+            self.bl.addWidget(EmptyState(scene, title or text, text if title else "", compact=True)); return
         l = QLabel(text); l.setObjectName("cardSub"); l.setWordWrap(True); l.setStyleSheet(l.styleSheet() + "margin-left:8px;"); self.bl.addWidget(l)
 
     def refresh(self):
@@ -308,7 +310,7 @@ class AgentsPanel(QWidget):
                         ("Parar", lambda sid=sid: self.bg.stop(sid)), ("Remover", lambda sid=sid: self.bg.remove(sid))]
             self.bl.addWidget(AgentRow("●" if st == "busy" else "○", col, s.get("name") or s.get("id", "agente"), sub, actions=acts))
         if not running and not sess:
-            self._empty("Nenhum agente rodando. Use o campo acima ou agende um novo.")
+            self._empty("Delegue uma tarefa ou agende um agente em «Novo agente ou agendamento».", "vazio-agentes", "Nenhum agente rodando")
         if self.bg.error and not self.bg.sessions:
             self._empty("Não consegui listar os agentes do Claude: " + self.bg.error)
         # --- caixa de revisao: terminou com mudancas que ninguem aprovou
@@ -336,7 +338,7 @@ class AgentsPanel(QWidget):
                          actions=[("Rodar agora", lambda s=s: self.run_schedule(s)), ("Editar", lambda s=s: self.edit_schedule(s)), ("-", None), ("Excluir", lambda s=s: self.delete_schedule(s))])
             self.bl.addWidget(r)
         if not self.sched.items:
-            self._empty("Nada agendado. Em «＋ Novo agente ou agendamento», escolha quando rodar: uma vez, todo dia, dias úteis ou dias da semana.")
+            self._empty("Em «Novo agente ou agendamento», escolha quando rodar: uma vez, todo dia, dias úteis ou dias da semana.", "vazio-agendados", "Nada agendado")
         # --- concluidos
         done = sorted([t for t in self.mgr.tasks if t.status in ("done", "failed", "canceled") and not t.pending_review], key=lambda t: -(t.finished or 0))[:6]
         bgdone = [s for s in self.bg.sessions if s.get("state") == "done"][:4]

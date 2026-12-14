@@ -1,10 +1,10 @@
 """Chat no estilo do Claude: roda `claude -p` em streaming e renderiza markdown."""
 import os
-from PySide6.QtCore import QEvent, QTimer, QUrl, Qt, Signal
+from PySide6.QtCore import QEvent, QSize, QTimer, QUrl, Qt, Signal
 from PySide6.QtGui import QDesktopServices, QImage, QTextDocument, QKeySequence, QShortcut
 from .settings import Settings
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QLabel, QPushButton, QGridLayout, QInputDialog, QFrame, QStackedWidget, QTextBrowser, QVBoxLayout, QWidget
-from . import history, profiles, render
+from . import history, icons, profiles, render
 from .runner import ClaudeRunner
 from .chatwidgets import Composer, CtxBar
 from .chatstyle import QSS
@@ -63,7 +63,10 @@ class ChatWindow(QWidget):
         self.sub = QLabel(""); self.sub.setObjectName("sub")
         tcol = QVBoxLayout(); tcol.setSpacing(0); tcol.addWidget(title); tcol.addWidget(self.sub)
         def flat(txt, tip):
-            b = QPushButton(txt); b.setProperty("class", "flat"); b.setToolTip(tip); b.setCursor(Qt.CursorShape.PointingHandCursor)
+            ICONS = {"☰": "menu", "＋": "plus", ">_": "terminal", "—": "minimize", "▢": "maximize", "✕": "close", "⊙": "pin"}
+            b = QPushButton("" if txt in ICONS else txt); b.setProperty("class", "flat"); b.setToolTip(tip); b.setCursor(Qt.CursorShape.PointingHandCursor)
+            if txt in ICONS:
+                b.setIcon(icons.icon(ICONS[txt], render.SOFT, 17)); b.setIconSize(QSize(17, 17))
             b.setAccessibleName(tip.split("  (")[0]); b.setFocusPolicy(Qt.FocusPolicy.TabFocus)
             b.setStyleSheet("")  # usa a regra de classe
             return b
@@ -88,9 +91,9 @@ class ChatWindow(QWidget):
         box = QFrame(); box.setObjectName("composer")
         self.input = Composer(); self.input.setPlaceholderText("Responder…  (Ctrl+Enter: segundo plano)")
         self.input.setFixedHeight(40); self.input.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.send_b = QPushButton("↑"); self.send_b.setObjectName("send"); self.send_b.setFixedSize(30, 30)
+        self.send_b = QPushButton(); self.send_b.setIcon(icons.icon("send", "#ffffff", 17, 2.2)); self.send_b.setIconSize(QSize(17, 17)); self.send_b.setObjectName("send"); self.send_b.setFixedSize(30, 30)
         self.send_b.setCursor(Qt.CursorShape.PointingHandCursor); self.send_b.setEnabled(False)
-        self.spark_b = QPushButton("✨"); self.spark_b.setObjectName("spark"); self.spark_b.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.spark_b = QPushButton(); self.spark_b.setIcon(icons.icon("sparkle", render.MUTED, 17)); self.spark_b.setIconSize(QSize(17, 17)); self.spark_b.setObjectName("spark"); self.spark_b.setCursor(Qt.CursorShape.PointingHandCursor)
         self.spark_b.setToolTip("Melhorar o prompt (reescreve de forma clara e específica antes de enviar)")
         row = QHBoxLayout(box); row.setContentsMargins(14, 6, 8, 6); row.addWidget(self.input, 1)
         row.addWidget(self.spark_b, 0, Qt.AlignmentFlag.AlignBottom); row.addWidget(self.send_b, 0, Qt.AlignmentFlag.AlignBottom)
@@ -118,10 +121,11 @@ class ChatWindow(QWidget):
         self.ctx_bar = CtxBar()
         lay.addLayout(head); lay.addWidget(self.ctx_bar); lay.addWidget(self.stack, 1)
         self.composer_wrap = QWidget(); wrap = QVBoxLayout(self.composer_wrap); wrap.setContentsMargins(14, 6, 14, 14); wrap.setSpacing(6)
-        self.model_b = QPushButton(); self.chrome_b = QPushButton("Chrome"); self.mode_b = QPushButton(); self.pc_b = QPushButton("🖱 PC"); self.cap_b = QPushButton("📷")
+        self.model_b = QPushButton(); self.chrome_b = QPushButton("Chrome"); self.mode_b = QPushButton(); self.pc_b = QPushButton("PC"); self.cap_b = QPushButton()
+        self.cap_b.setIcon(icons.icon("camera", render.MUTED, 16)); self.cap_b.setIconSize(QSize(16, 16)); self.pc_b.setIconSize(QSize(15, 15))
         self.cap_b.setToolTip("Capturar uma região da tela e anexar"); self.cap_b.clicked.connect(self.capture_requested.emit)
         self.computer = False                      # controle do PC: so por conversa, sempre comeca desligado
-        for b in (self.model_b, self.chrome_b, self.mode_b, self.pc_b):
+        for b in (self.model_b, self.chrome_b, self.mode_b, self.pc_b, self.cap_b):
             b.setObjectName("mchip"); b.setCursor(Qt.CursorShape.PointingHandCursor)
         chips = QHBoxLayout(); chips.setSpacing(6)
         for b in (self.model_b, self.chrome_b, self.mode_b, self.pc_b, self.cap_b):
@@ -132,7 +136,7 @@ class ChatWindow(QWidget):
         al = QVBoxLayout(self.att_box); al.setContentsMargins(12, 8, 8, 10); al.setSpacing(6)
         top = QHBoxLayout(); self.att_name = QLabel(); self.att_name.setObjectName("attname"); self.att_sub = QLabel(); self.att_sub.setObjectName("attsub")
         col = QVBoxLayout(); col.setSpacing(0); col.addWidget(self.att_name); col.addWidget(self.att_sub)
-        x = QPushButton("✕"); x.setObjectName("attx"); x.setCursor(Qt.CursorShape.PointingHandCursor); x.clicked.connect(self.clear_attachment)
+        x = QPushButton(); x.setIcon(icons.icon("close", render.MUTED, 14)); x.setObjectName("attx"); x.setCursor(Qt.CursorShape.PointingHandCursor); x.clicked.connect(self.clear_attachment)
         self.att_thumb = QLabel(); self.att_thumb.setFixedSize(56, 56); self.att_thumb.setAlignment(Qt.AlignmentFlag.AlignCenter); self.att_thumb.hide()
         self.att_thumb.setStyleSheet(f"background:{render.PANEL};border:1px solid {render.BORDER};border-radius:8px;")
         top.addWidget(self.att_thumb); top.addLayout(col, 1); top.addWidget(x, 0, Qt.AlignmentFlag.AlignTop); al.addLayout(top)
@@ -146,7 +150,7 @@ class ChatWindow(QWidget):
         wl = QHBoxLayout(self.warn_box); wl.setContentsMargins(12, 8, 8, 8); wl.setSpacing(8)
         self.warn_txt = QLabel(); self.warn_txt.setObjectName("warntxt"); self.warn_txt.setWordWrap(True)
         self.warn_btn = QPushButton("Passar o bastão"); self.warn_btn.setObjectName("warnbtn"); self.warn_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        wx = QPushButton("✕"); wx.setObjectName("attx"); wx.setCursor(Qt.CursorShape.PointingHandCursor)
+        wx = QPushButton(); wx.setIcon(icons.icon("close", render.MUTED, 14)); wx.setObjectName("attx"); wx.setCursor(Qt.CursorShape.PointingHandCursor)
         wl.addWidget(self.warn_txt, 1); wl.addWidget(self.warn_btn); wl.addWidget(wx)
         wx.clicked.connect(self._dismiss_warn); self.warn_btn.clicked.connect(self.handoff)
         self._warned = 0; self._handoff = False
@@ -317,18 +321,19 @@ class ChatWindow(QWidget):
         r.model, r.chrome, r.mode = pref("model"), pref("chrome"), (self.session_mode or pref("perm_mode"))
         r.mcp_off = list(pref("mcp_off") or []); r.prompt = profiles.prompt_of(cwd)
         r.computer = self.computer
-        self.pc_b.setText("🖱 PC ligado" if self.computer else "🖱 PC")
+        self.pc_b.setText("PC ligado" if self.computer else "PC"); self.pc_b.setIcon(icons.icon("pointer", "#ff8a80" if self.computer else render.MUTED, 15))
         self.pc_b.setProperty("danger", "true" if self.computer else "false"); self.pc_b.style().unpolish(self.pc_b); self.pc_b.style().polish(self.pc_b)
         self.pc_b.setToolTip("O Claude está vendo a tela e pode mexer no mouse e no teclado, com a sua aprovação a cada ação. Clique para desligar." if self.computer
                              else "Deixar o Claude ver a tela e mexer no mouse e no teclado, com a sua aprovação a cada ação")
         names = dict(self.MODELS)
         short = lambda t: "Padrão" if t.startswith("Padrão") else t
-        self.model_b.setText("Modelo: " + short(names.get(r.model) or r.model) + " ▾")
+        self.model_b.setText(short(names.get(r.model) or r.model) + " ▾"); self.model_b.setIcon(icons.icon("sparkle", render.MUTED, 15)); self.model_b.setIconSize(QSize(15, 15)); self.model_b.setToolTip("Modelo do Claude neste chat")
         eff = self.session_mode or r.mode or ""
-        self.mode_b.setText("Modo: " + short({v: l for v, l, _ in self.MODES}.get(eff, eff)) + (" ⚠" if eff == "bypassPermissions" else "") + " ▾")
+        self.mode_b.setIcon(icons.icon("review", render.MUTED, 15)); self.mode_b.setIconSize(QSize(15, 15))
+        self.mode_b.setText(short({v: l for v, l, _ in self.MODES}.get(eff, eff)) + (" ⚠" if eff == "bypassPermissions" else "") + " ▾")
         self.mode_b.setProperty("danger", "true" if eff == "bypassPermissions" else "false"); self.mode_b.style().unpolish(self.mode_b); self.mode_b.style().polish(self.mode_b)
-        self.mode_b.setToolTip({v: d for v, _, d in self.MODES}.get(eff, "") + "  (Shift+Tab alterna)")
-        self.chrome_b.setText("● Chrome" if r.chrome else "○ Chrome")
+        self.mode_b.setToolTip("Modo de aprovação: " + {v: d for v, _, d in self.MODES}.get(eff, "") + "  (Shift+Tab alterna)")
+        self.chrome_b.setText("Chrome")
         self.chrome_b.setProperty("on", "true" if r.chrome else "false"); self.chrome_b.style().unpolish(self.chrome_b); self.chrome_b.style().polish(self.chrome_b)
         self.chrome_b.setToolTip("Claude in Chrome ligado: ele pode abrir e pesquisar em abas do seu Chrome" if r.chrome else "Claude in Chrome desligado")
 
@@ -418,7 +423,7 @@ class ChatWindow(QWidget):
                    "• Ver a tela não pede aprovação (cada print gasta tokens do seu plano).\n"
                    "• Clicar, arrastar, rolar, teclar e digitar pedem a sua aprovação no bichinho, a cada ação, ou na janela de minutos que você liberar.\n"
                    "• Um anel vermelho marca onde ele vai agir.\n"
-                   "• Para tudo: desligue o botão «🖱 PC» ou feche o pet.\n\n"
+                   "• Para tudo: desligue o botão «PC» ou feche o pet.\n\n"
                    "Ele só vale nesta conversa e começa desligado na próxima. Não use com senhas, bancos ou dados sensíveis na tela.")
         b.setWordWrap(True); b.setMinimumWidth(430)
         row = QHBoxLayout(); row.addStretch(); no = QPushButton("Cancelar"); yes = QPushButton("Ligar nesta conversa"); yes.setObjectName("warnbtn")
@@ -456,7 +461,7 @@ class ChatWindow(QWidget):
             st = (self._activity or "Respondendo…") if not self._first or self._activity else "Pensando…"
         elif self._collapsed:
             draft = " · ✎ rascunho" if self.input.toPlainText().strip() else ""
-            st = ("● resposta pronta" if self._unread else "clique para abrir") + draft
+            st = ("resposta pronta" if self._unread else "clique para abrir") + draft
         else:
             st = self.runner.session_id[:8] if self.runner.session_id else ""
         bits = [proj] + ([st] if st else [])
@@ -484,7 +489,7 @@ class ChatWindow(QWidget):
         for c in t.changes[:7]:
             b_ = QPushButton(); b_.setObjectName("frow"); b_.setCursor(Qt.CursorShape.PointingHandCursor); b_.setToolTip("Ver o diff deste arquivo")
             path = c["path"] if len(c["path"]) < 42 else "…" + c["path"][-41:]
-            b_.setText(f"{c['status']}  {path}   +{c['add']} −{c['del']}" + ("   🔒 ignorado no commit" if c["sensitive"] else ""))
+            b_.setText(f"{c['status']}  {path}   +{c['add']} −{c['del']}" + ("   protegido: fora do commit" if c["sensitive"] else ""))
             b_.setStyleSheet(f"QPushButton#frow{{color:{color.get(c['status'], render.SOFT)};}}")
             b_.clicked.connect(lambda _=False, p_=c["path"]: self._chg_diff(p_)); self.chg_files.addWidget(b_)
         if len(t.changes) > 7:
@@ -665,7 +670,7 @@ class ChatWindow(QWidget):
         if self._collapsed:
             self.toggle_minimize()
         self._big = not self._big
-        self.max_b.setText("❐" if self._big else "▢"); self.max_b.setToolTip("Restaurar tamanho" if self._big else "Maximizar")
+        self.max_b.setIcon(icons.icon("minimize" if self._big else "maximize", render.SOFT, 17)); self.max_b.setToolTip("Restaurar tamanho" if self._big else "Maximizar")
         self._resize_anchored(*(self._size_big if self._big else self._size_n))
         self._render()
 
@@ -711,7 +716,7 @@ class ChatWindow(QWidget):
 
     def _on_started(self):
         self.status = "Pensando…"
-        self.send_b.setText("■"); self.send_b.setEnabled(True); self._activity = ""; self.ctx_bar.set_busy(True); self._label()
+        self.send_b.setIcon(icons.icon("stop", "#ffffff", 14, 2.4)); self.send_b.setEnabled(True); self._activity = ""; self.ctx_bar.set_busy(True); self._label()
         self.typing_changed.emit("thinking")
 
     def _on_tool(self, text: str):
@@ -736,7 +741,7 @@ class ChatWindow(QWidget):
         self.status = "" if ok else "Interrompido"; self._activity = ""; self.ctx_bar.set_busy(False)
         if ok and (self._collapsed or not self.isVisible()):
             self._unread = True
-        self.send_b.setText("↑"); self._on_text()
+        self.send_b.setIcon(icons.icon("send", "#ffffff", 17, 2.2)); self._on_text()
         self._label()
         self._render()
         self.typing_changed.emit("idle" if ok else "error")
