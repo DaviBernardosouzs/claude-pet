@@ -40,7 +40,7 @@ Na aba **[Releases](../../releases/latest)** do repositório, baixe o pacote do 
 
 | Sistema | Arquivo | Requisitos |
 |---|---|---|
-| **Linux** | `claude-pet-<versão>-linux.tar.gz` | sessão gráfica (X11, ou Wayland com XWayland); ~80 MB, sem precisar de Python |
+| **Linux** | `claude-pet-<versão>-linux.tar.gz` | sessão gráfica (X11, ou Wayland com XWayland); ~60 MB no Linux, sem precisar de Python |
 | **macOS** | `claude-pet-<versão>-macos.tar.gz` | macOS 12 ou mais novo; sem precisar de Python |
 | **Windows** | `claude-pet-<versão>-windows.zip` | Windows 10 ou mais novo; sem precisar de Python |
 
