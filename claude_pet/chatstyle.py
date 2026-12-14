@@ -84,6 +84,7 @@ QWidget#trow {{ background:{render.PANEL}; border:1px solid {render.BORDER}; bor
 QWidget#trow:hover {{ background:#353533; border-color:#57554f; }}
 QLabel#sect {{ color:{render.MUTED}; font-family:Inter; font-size:10px; font-weight:700; letter-spacing:1.3px; }}
 QLabel#count {{ background:#3d3d3a; color:{render.SOFT}; border-radius:9px; padding:1px 7px; font-family:Inter; font-size:10px; font-weight:700; min-width:14px; }}
+QPushButton#usagepill {{ background:transparent; border-radius:11px; }}
 QToolButton#iconbtn {{ background:transparent; border:none; border-radius:9px; padding:6px; }}
 QToolButton#iconbtn:hover {{ background:#454340; }}
 QWidget#empty {{ border:1.5px dashed #4a4945; border-radius:20px; background:transparent; }}

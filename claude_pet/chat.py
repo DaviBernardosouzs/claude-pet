@@ -77,6 +77,9 @@ class ChatWindow(QWidget):
         self.pin_b = flat("⊙", "Fixar aberto: não minimiza ao clicar fora"); self.pin_b.setCheckable(True)
         head = self.head_lay = QHBoxLayout(); head.setContentsMargins(12, 10, 10, 4); head.setSpacing(2)
         head.addWidget(self.hist_b); head.addLayout(tcol); head.addStretch()
+        self.usage_b = QPushButton(); self.usage_b.setObjectName("usagepill"); self.usage_b.setCursor(Qt.CursorShape.PointingHandCursor); self.usage_b.hide()
+        self.usage_b.clicked.connect(lambda: (self.stack.setCurrentIndex(1), self.history.set_mode("dash")))
+        head.addWidget(self.usage_b)
         for b in (new_b, term_b, self.pin_b, self.min_b, self.max_b, close_b):
             head.addWidget(b)
 
@@ -651,6 +654,19 @@ class ChatWindow(QWidget):
         x = min(max(g.left(), self.x()), g.right() - w)
         self.move(x, min(max(g.top(), bottom - h), g.bottom() - h))
 
+    def bind_usage(self, svc):
+        """Liga o servico de uso do plano: selo no cabecalho e cartao no Painel, com os mesmos numeros do /usage do Claude."""
+        self.usage = svc; svc.changed.connect(self._show_usage); self.history.dash_panel.bind_usage(svc); self._show_usage()
+
+    def _show_usage(self):
+        from . import usage as U
+        s = self.usage.data.session
+        if s is None:
+            self.usage_b.hide(); return
+        self.usage_b.setText(f"{s.pct}%"); self.usage_b.setToolTip(self.usage.data.session.line + "\n(o mesmo do /usage do Claude Code; clique para ver o painel)")
+        c = U.level(s.pct); self.usage_b.setStyleSheet(f"QPushButton#usagepill{{background:transparent;color:{c};border:1.5px solid {c};border-radius:11px;padding:2px 9px;font-family:Inter;font-size:11px;font-weight:700;}}")
+        self.usage_b.setVisible(not self._collapsed)
+
     def paintEvent(self, e):
         """Desenha o fundo arredondado do QSS (janela translucida: sem isto os cantos ficam transparentes e o resto vazio)."""
         opt = QStyleOption(); opt.initFrom(self); p = QPainter(self)
@@ -665,7 +681,7 @@ class ChatWindow(QWidget):
         self.min_b.setIcon(icons.icon("maximize" if c else "minimize", render.SOFT, 17)); self.min_b.setToolTip("Restaurar" if c else "Minimizar  (Esc)")
         self.head_lay.setContentsMargins(*((16, 4, 8, 4) if c else (12, 10, 10, 4))); self.ctx_bar.setVisible(not c)
         self.setProperty("collapsed", "true" if c else "false"); self.style().unpolish(self); self.style().polish(self)       # barra minimizada vira uma pilula
-        self.pin_b.setVisible(not c)
+        self.pin_b.setVisible(not c); self.usage_b.setVisible(not c and getattr(self, "usage", None) is not None and self.usage.data.session is not None)
         if c:
             self.setFocus(Qt.FocusReason.OtherFocusReason)           # sem anel de foco no botao de restaurar
         if not c:

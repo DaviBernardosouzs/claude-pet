@@ -1,7 +1,7 @@
 """Aba Painel: o que voce e os agentes fizeram nos ultimos 7 dias."""
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QPainter
-from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QScrollArea, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QScrollArea, QToolButton, QVBoxLayout, QWidget
 
 from . import llm, render, stats
 from .widgets import IconBadge, SectionHeader
@@ -26,6 +26,9 @@ class DayBars(QWidget):
             p.setPen(QColor(render.MUTED)); p.drawText(QRectF(x - 4, h + 20, w + 8, 14), Qt.AlignmentFlag.AlignCenter, label)
 
 class DashPanel(QScrollArea):
+    def bind_usage(self, svc):
+        self.usage = svc; svc.changed.connect(self._maybe)
+
     def __init__(self, mgr, sessions_provider):
         super().__init__()
         self.mgr, self.sessions_provider = mgr, sessions_provider
@@ -46,6 +49,31 @@ class DashPanel(QScrollArea):
         a = QLabel(big); a.setObjectName("bignum"); b = QLabel(small); b.setObjectName("bigsub"); b.setWordWrap(True)
         col.addWidget(a); col.addWidget(b); l.addWidget(IconBadge(icon, color)); l.addLayout(col, 1); return w
 
+    def _usage_card(self):
+        """Uso do plano, com o texto exato do /usage do Claude (sessao e semana), barras e o que mais pesa."""
+        from . import icons, usage as U
+        d = self.usage.data
+        w = QWidget(); w.setObjectName("card"); w.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        l = QVBoxLayout(w); l.setContentsMargins(14, 12, 14, 12); l.setSpacing(8)
+        top = QHBoxLayout(); t = QLabel("USO DO PLANO"); t.setObjectName("sect"); top.addWidget(t); top.addStretch()
+        r = QToolButton(); r.setObjectName("iconbtn"); r.setIcon(icons.icon("refresh", render.MUTED, 16)); r.setToolTip("Atualizar agora (consulta o /usage do Claude; não gasta tokens)"); r.setCursor(Qt.CursorShape.PointingHandCursor)
+        r.clicked.connect(self.usage.refresh); top.addWidget(r); l.addLayout(top)
+        if not d.limits:
+            msg = ("Consultando o Claude…" if self.usage.loading else self.usage.error or "Seu plano não informa limites de uso (conta de API ou ainda sem dados).")
+            n = QLabel(msg); n.setObjectName("bigsub"); n.setWordWrap(True); l.addWidget(n); return w
+        for lim in d.limits:
+            row = QLabel(lim.line); row.setObjectName("cardTitle"); row.setWordWrap(True); l.addWidget(row)
+            bar = QWidget(); bar.setFixedHeight(10); bar.setStyleSheet(f"background:{render.BG};border-radius:5px;")
+            fill = QWidget(bar); fill.setStyleSheet(f"background:{U.level(lim.pct)};border-radius:5px;"); fill.setGeometry(0, 0, 0, 10); bar._fill, bar._pct = fill, lim.pct
+            bar.resizeEvent = lambda e, b=bar: b._fill.setGeometry(0, 0, max(8, int(b.width() * b._pct / 100)), 10)
+            l.addWidget(bar)
+        if d.tips:
+            tl = QLabel("O que mais pesa (segundo o Claude):\n" + "\n".join("• " + x for x in d.tips)); tl.setObjectName("bigsub"); tl.setWordWrap(True); l.addWidget(tl)
+        import time
+        ago = int((time.time() - d.fetched) / 60) if d.fetched else 0
+        f = QLabel(f"Mesmos números do /usage do Claude Code · atualizado há {ago} min" if d.fetched else ""); f.setObjectName("bigsub"); l.addWidget(f)
+        return w
+
     def _head(self, text: str):
         return SectionHeader(text)
 
@@ -54,6 +82,8 @@ class DashPanel(QScrollArea):
             w = self.lay.takeAt(0).widget()
             if w: w.deleteLater()
         days = stats.week(self.mgr.tasks, self.sessions_provider()); tot, today = stats.total(days), days[-1]
+        if getattr(self, "usage", None) is not None:
+            self.lay.addWidget(self._usage_card())
         grid = QGridLayout(); grid.setSpacing(8)
         cards = [(str(today.tasks), "agentes prontos hoje", "bot", "#d97757"), (stats.hm(today.seconds), "de agentes trabalhando hoje", "clock", "#6a9bcc"),
                  (str(tot.tasks), "agentes prontos na semana", "check", "#6fbf73"), (stats.hm(tot.seconds), "de agentes na semana", "zap", "#e5b94e"),

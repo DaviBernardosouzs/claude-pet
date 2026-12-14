@@ -9,6 +9,7 @@ from .bridge import Bridge
 from .askbox import AskBox
 from .computer.cursor import ClaudeCursor
 from .notifyui import ClipPopup, ResultPopup
+from .usage import UsageService
 from .bubble import Bubble
 from .chat import ChatWindow, ClaudeRunner
 from .quick import from_mime
@@ -57,6 +58,7 @@ class Pet(QWidget):
         self.bridge.event.connect(self.on_claude_event)
         self.asks: list = []                       # perguntas na fila: (mensagem, handle)
         self.askbox = AskBox(); self.askbox.answered.connect(self._ask_answered)
+        self.usage = UsageService(); self.usage.crossed.connect(self._usage_crossed); self.chat.bind_usage(self.usage)
         self.clip_popup = ClipPopup(); self.clip_popup.ask.connect(self._clip_ask); self._clip_last = ""
         QApplication.clipboard().dataChanged.connect(self._clip_changed)
         self.popup = ResultPopup(); self.popup.view.connect(self._popup_view); self.popup.approve.connect(self._popup_approve); self.popup.dismissed.connect(lambda t: t and self.tasks.dismiss(t))
@@ -257,6 +259,11 @@ class Pet(QWidget):
         self._notify("Agente agendado iniciou", f"{s.name} · {s.project}")
 
     # ---- aviso ao copiar um erro (opt-in: settings.clip_watch)
+    def _usage_crossed(self, lim, mark: int):
+        """A sessao ou a semana passou de 80% ou 95%: avisa uma vez por janela, com o texto do proprio Claude."""
+        self.set_mode("claude", "alert", 20000); self.bubble.say(f"⚠ {lim.pct}% do limite: {lim.label.replace('Current ', '').lower()}", 12000)
+        self._notify("Limite de uso do Claude", lim.line)
+
     def _toggle_setting(self, key: str):
         setattr(self.settings, key, not getattr(self.settings, key)); self.settings.save()
         msg = {"clip_watch": "Aviso de erro copiado", "auto_review": "Revisão automática"}[key]

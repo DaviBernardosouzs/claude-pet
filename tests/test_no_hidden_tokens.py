@@ -35,6 +35,9 @@ def test_opening_and_browsing_never_calls_the_model(spy, tmp_path, monkeypatch):
     claude_calls = [c for c in spy if c and c[0].rsplit("/", 1)[-1] == "claude"]
     assert pet.runner._proc is None and not pet.runner.busy                                  # nenhum chat foi aberto sozinho
     for c in claude_calls:
+        if c[1:3] == ["-p", "/usage"]:                        # unica excecao: o /usage e um comando local do Claude (num_turns 0, custo 0), nao chama o modelo
+            assert "--no-session-persistence" in c and "--output-format" in c
+            continue
         assert c[1] in LOCAL_SUBCOMMANDS, f"chamada inesperada: {c}"
         assert not (LLM_FLAGS & set(c)), f"chamada ao modelo sem o usuario pedir: {c}"
     pet.chat.runner.stop(); pet.tasks.shutdown()

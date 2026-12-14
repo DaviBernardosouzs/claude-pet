@@ -99,6 +99,7 @@ Toda conversa criada no pet entra no histórico normal do Claude (`claude --resu
 - **Contexto cheio:** o aviso de 70%/85% oferece *Compactar* (continua na mesma conversa, resumida) ou *Passar o bastão* (chat novo).
 - **Prompt repetido:** na terceira vez que você pede quase a mesma coisa, o pet oferece salvar como prompt (aparece ao digitar `/`). Fica tudo local.
 - **Erro copiado (desligado por padrão):** com «Avisar quando eu copiar um erro» ligado no menu do bichinho, copiar um erro ou stack trace mostra um cartão para perguntar ao Claude. O pet só olha o clipboard enquanto isso estiver ligado, e nada é enviado sem você clicar.
+- **Uso do plano igual ao do Claude:** o selo com a porcentagem no cabeçalho do chat e o cartão no topo do Painel mostram a sessão e a semana com o **texto exato do `/usage` do Claude Code** (e o que mais pesa, segundo ele). O pet roda `claude -p /usage`, que é um comando local: custo zero, nenhum token (há um teste que confere isso). Atualiza a cada 5 minutos e no botão de atualizar, e avisa ao passar de 80% e de 95%. Em conta de API, que não tem limites de plano, o cartão avisa que não há dados.
 - **Menu de `/`:** digite `/` na caixa para escolher entre seus prompts salvos e as skills do Claude Code (botão direito na caixa > *Salvar como prompt…*).
 - **Captura de região:** botão 📷 no chat ou menu do bichinho: arraste um retângulo na tela e ele vira anexo.
 - **Iniciar com o sistema:** o pet passa a iniciar com o computador (KDE/Linux, Windows e macOS) na primeira execução; desligue em *Conta e configuração*.
