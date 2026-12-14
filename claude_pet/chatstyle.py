@@ -57,7 +57,7 @@ QSlider::sub-page:horizontal {{ background:{render.ACCENT}; border-radius:2px; }
 QSlider::handle:horizontal {{ background:#fff; width:14px; height:14px; margin:-5px 0; border-radius:7px; }}
 QComboBox {{ background:{render.PANEL}; color:{render.TEXT}; border:1px solid {render.BORDER}; border-radius:10px; padding:5px 10px; font-family:Inter; font-size:12px; }}
 QComboBox QAbstractItemView {{ background:{render.PANEL}; color:{render.TEXT}; selection-background-color:{render.ACCENT}; border:1px solid {render.BORDER}; }}
-QPushButton#mchip {{ background:transparent; color:{render.MUTED}; border:1px solid {render.BORDER}; border-radius:10px; padding:3px 10px; font-family:Inter; font-size:11px; }}
+QPushButton#mchip {{ background:transparent; color:{render.MUTED}; border:1px solid {render.BORDER}; border-radius:12px; padding:4px 11px; font-family:Inter; font-size:11px; }}
 QPushButton#mchip:hover {{ color:{render.TEXT}; border-color:{render.MUTED}; }}
 QPushButton#mchip[danger="true"] {{ color:#ff8a80; border-color:#a8453f; }}
 QPushButton#mchip[on="true"] {{ color:{render.ACCENT}; border-color:{render.ACCENT}; }}
@@ -99,8 +99,8 @@ QPushButton#warnbtn {{ background:{render.ACCENT}; color:#fff; border:none; bord
 QPushButton#warnbtn:hover {{ background:#e8896a; }}
 QPushButton#spark {{ background:transparent; color:{render.MUTED}; border:none; font-size:15px; padding:0 4px; }}
 QPushButton#spark:hover {{ color:{render.ACCENT}; }}
-QFrame#composer {{ background:{render.PANEL}; border:1px solid {render.BORDER}; border-radius:16px; }}
-QPlainTextEdit {{ background:transparent; border:none; color:{render.TEXT}; font-family:Inter; font-size:13px; }}
+QFrame#composer {{ background:{render.PANEL}; border:1px solid {render.BORDER}; border-radius:20px; }}
+QPlainTextEdit {{ background:transparent; border:none; color:{render.TEXT}; font-family:Inter; font-size:13.5px; }}
 QPushButton#send {{ background:{render.ACCENT}; color:#fff; border:none; border-radius:15px; font-size:15px; font-weight:700; }}
 QPushButton#send:disabled {{ background:#4a4945; color:#8a8880; }}
 QPushButton#send:hover:!disabled {{ background:#e8896a; }}

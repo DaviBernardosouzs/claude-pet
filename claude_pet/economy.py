@@ -108,7 +108,7 @@ class Meter(QWidget):
 
     def paintEvent(self, _):
         p = QPainter(self); p.setRenderHint(QPainter.RenderHint.Antialiasing); p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor("#33322f")); p.drawRoundedRect(self.rect(), 2.5, 2.5)
+        p.setBrush(QColor(render.C("#33322f"))); p.drawRoundedRect(self.rect(), 2.5, 2.5)
         p.setBrush(QColor(self.color)); p.drawRoundedRect(QRectF(0, 0, max(self.width() * self.frac, 4), self.height()), 2.5, 2.5)
 
 class EconomyPanel(QScrollArea):

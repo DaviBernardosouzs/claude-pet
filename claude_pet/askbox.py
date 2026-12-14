@@ -86,10 +86,10 @@ class AskBox(QWidget):
     def paintEvent(self, _):
         p = QPainter(self); p.setRenderHint(QPainter.RenderHint.Antialiasing)
         r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
-        edge = QColor("#d9534f") if self.danger else QColor("#3d3d3a")
-        p.setPen(QPen(edge, 1.5 if self.danger else 1)); p.setBrush(QColor(38, 38, 36, 250))
+        edge = QColor("#d9534f") if self.danger else QColor(render.C("#3d3d3a"))
+        p.setPen(QPen(edge, 1.5 if self.danger else 1)); p.setBrush(QColor(*render._rgb(render.BG), 250))
         p.drawRoundedRect(r, 18, 18)
         # barrinha de tempo (some em 55 s e a pergunta volta ao terminal)
         w = (r.width() - 36) * max(self.left, 0) / TOTAL_MS
-        p.setPen(Qt.PenStyle.NoPen); p.setBrush(QColor("#4a4945")); p.drawRoundedRect(QRectF(18, r.bottom() - 7, r.width() - 36, 3), 1.5, 1.5)
+        p.setPen(Qt.PenStyle.NoPen); p.setBrush(QColor(render.C("#4a4945"))); p.drawRoundedRect(QRectF(18, r.bottom() - 7, r.width() - 36, 3), 1.5, 1.5)
         p.setBrush(QColor(render.ACCENT)); p.drawRoundedRect(QRectF(18, r.bottom() - 7, w, 3), 1.5, 1.5)

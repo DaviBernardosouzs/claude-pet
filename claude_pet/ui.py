@@ -62,7 +62,7 @@ class Switch(QCheckBox):
     def paintEvent(self, _):
         p = QPainter(self); p.setRenderHint(QPainter.RenderHint.Antialiasing)
         y = (self.height() - self.H) / 2
-        off, on = QColor("#4a4945"), QColor(render.ACCENT)
+        off, on = QColor(render.C("#4a4945")), QColor(render.ACCENT)
         t = self._t
         track = QColor(int(off.red() + (on.red() - off.red()) * t), int(off.green() + (on.green() - off.green()) * t), int(off.blue() + (on.blue() - off.blue()) * t))
         if not self.isEnabled():

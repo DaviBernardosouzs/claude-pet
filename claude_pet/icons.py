@@ -38,6 +38,7 @@ P = {
     "stop": '<rect x="6" y="6" width="12" height="12" rx="2"/>',
     "pause": '<path d="M8 5v14M16 5v14"/>',
     "menu": '<path d="M4 7h16M4 12h16M4 17h16"/>', "minimize": '<path d="M6 12h12"/>', "maximize": '<rect x="5" y="5" width="14" height="14" rx="3"/>',
+    "globe": '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
     "pet": '<rect x="4" y="6" width="16" height="12" rx="3"/><path d="M9 10v3M15 10v3M7 18v2M11 18v2M13 18v2M17 18v2"/>',
 }
 

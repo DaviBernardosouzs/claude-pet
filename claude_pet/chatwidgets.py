@@ -24,7 +24,7 @@ class CtxBar(QWidget):
 
     def paintEvent(self, _):
         p = QPainter(self); p.setPen(Qt.PenStyle.NoPen)
-        p.fillRect(self.rect(), QColor("#33322f"))
+        p.fillRect(self.rect(), QColor(render.C("#33322f")))
         col = "#6fbf73" if self.pct < 60 else "#e5b94e" if self.pct < 80 else "#e5645c"
         p.fillRect(0, 0, int(self.width() * self.pct / 100), self.height(), QColor(col))
         if self.busy:
