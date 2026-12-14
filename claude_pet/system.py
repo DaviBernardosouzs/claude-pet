@@ -124,6 +124,19 @@ def apply_launch_mode(mode: str):
         except OSError:
             pass
 
+def stop_watcher():
+    """Encerra o vigia (usado ao desinstalar, para ele nao reabrir o pet)."""
+    import signal
+    pid = watcher_pid()
+    if pid and pid != os.getpid() and _pid_alive(pid):
+        try:
+            if IS_WIN:
+                subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True, timeout=10)
+            else:
+                os.kill(pid, signal.SIGTERM)
+        except (OSError, subprocess.SubprocessError):
+            pass
+
 def _pid_alive(pid: int) -> bool:
     from .watch import _alive
     return _alive(pid)

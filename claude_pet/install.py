@@ -82,7 +82,7 @@ def install_all():
     print("entrada no menu de aplicativos: criada")
 
 def uninstall_all():
-    uninstall(); system.set_autostart(False); system.remove_menu_entry()
+    uninstall(); system.set_autostart(False); system.remove_menu_entry(); system.stop_watcher()
     print("autostart e entrada no menu removidos")
 
 def doctor():

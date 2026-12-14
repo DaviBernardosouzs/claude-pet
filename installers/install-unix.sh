@@ -7,7 +7,11 @@
 set -euo pipefail
 YES=0; NO_CLAUDE=0; NO_LAUNCH=0
 for a in "$@"; do case "$a" in -y|--yes) YES=1;; --no-claude) NO_CLAUDE=1;; --no-launch) NO_LAUNCH=1;; esac; done
-SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SRC="$(cd "$HERE/.." && pwd)"
+# Pacote de release: o .whl esta ao lado deste script e e instalado no lugar do codigo-fonte. Na pasta do repositorio nao ha .whl: instala do fonte.
+WHEEL="$(ls "$HERE"/claude_pet-*.whl 2>/dev/null | head -1 || true)"
+TARGET="${WHEEL:-$SRC}"
 OS="$(uname -s)"
 if [ "$OS" = "Darwin" ]; then HOME_DATA="$HOME/Library/Application Support/claude-pet"; else HOME_DATA="${XDG_DATA_HOME:-$HOME/.local/share}/claude-pet"; fi
 VENV="$HOME_DATA/venv"; BIN="$HOME/.local/bin"
@@ -41,7 +45,8 @@ say "Instalando o claude-pet em $HOME_DATA"
 mkdir -p "$HOME_DATA" "$BIN"
 "$PY" -m venv "$VENV"
 "$VENV/bin/python" -m pip install --quiet --upgrade pip
-"$VENV/bin/python" -m pip install --quiet --upgrade "$SRC"
+echo "Instalando a partir de: $TARGET"
+"$VENV/bin/python" -m pip install --quiet --upgrade "$TARGET"
 ln -sf "$VENV/bin/claude-pet" "$BIN/claude-pet"
 
 # 3) Claude Code

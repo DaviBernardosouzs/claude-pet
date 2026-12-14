@@ -1,0 +1,97 @@
+name: release
+# Monta o pacote de instalacao de cada sistema, TESTA instalando a partir dele numa maquina real do sistema e, em uma tag v*, publica na aba Releases.
+# Manual (Actions > release > Run workflow): so monta e testa; marque "publish" para criar a release da versao atual do pyproject.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publicar a release (cria a tag v<versao> se nao existir)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  bundle:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, name: linux }
+          - { os: macos-latest, name: macos }
+          - { os: windows-latest, name: windows }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Gerar o .whl
+        shell: bash
+        run: |
+          python -m pip install build
+          python -m build --wheel --outdir dist
+          ls dist
+      - name: Montar o pacote
+        shell: bash
+        run: python tools/make_bundle.py ${{ matrix.name }} dist out
+      - name: Testar a instalação a partir do pacote (Linux/macOS)
+        if: matrix.name != 'windows'
+        run: |
+          mkdir -p "$RUNNER_TEMP/b" && tar xzf out/*.tar.gz -C "$RUNNER_TEMP/b"
+          cd "$RUNNER_TEMP"/b/claude-pet-*-${{ matrix.name }}
+          f=install-linux.sh; [ "${{ matrix.name }}" = macos ] && f=install-macos.command
+          CI=1 ./$f --yes --no-claude --no-launch
+      - name: Testar a instalação a partir do pacote (Windows)
+        if: matrix.name == 'windows'
+        shell: powershell
+        run: |
+          Expand-Archive -Path (Get-ChildItem out\*.zip).FullName -DestinationPath "$env:RUNNER_TEMP\b"
+          Set-Location (Get-ChildItem "$env:RUNNER_TEMP\b\claude-pet-*-windows").FullName
+          .\install-windows.ps1 -Yes -NoClaude -NoLaunch
+      - name: Conferir hooks e início automático
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json, pathlib, sys
+          d = json.loads((pathlib.Path.home() / ".claude" / "settings.json").read_text(encoding="utf-8"))
+          assert len(d["hooks"]) == 11, list(d["hooks"])
+          print("hooks ok:", d["hooks"]["Stop"][0]["hooks"][0]["command"])
+          PY
+          case "${{ matrix.name }}" in
+            linux) test -f "$HOME/.config/autostart/claude-pet.desktop" && grep -q "claude_pet watch\|claude-pet watch" "$HOME/.config/autostart/claude-pet.desktop" ;;
+            macos) test -f "$HOME/Library/LaunchAgents/com.claude-pet.plist" && test -d "$HOME/Applications/Claude Pet.app" ;;
+            windows) test -f "$APPDATA/Microsoft/Windows/Start Menu/Programs/Startup/Claude Pet.lnk" ;;
+          esac
+          echo "inicio automatico ok"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pacote-${{ matrix.name }}
+          path: |
+            out/*
+            dist/*.whl
+          if-no-files-found: error
+
+  publish:
+    needs: bundle
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.publish
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: artefatos, merge-multiple: true }
+      - name: Somas de verificação
+        run: |
+          cd artefatos && ls -la
+          sha256sum claude-pet-* claude_pet-*.whl | awk '!seen[$2]++' | tee SHA256SUMS.txt
+      - name: Criar a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VER=$(python3 -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
+          TAG="v$VER"
+          if [ "${GITHUB_REF_TYPE}" = tag ]; then TAG="${GITHUB_REF_NAME}"; fi
+          if gh release view "$TAG" >/dev/null 2>&1; then echo "A release $TAG já existe; nada a fazer."; exit 0; fi
+          gh release create "$TAG" artefatos/* --target "$GITHUB_SHA" --title "claude-pet $TAG" --notes-file .github/RELEASE_NOTES.md

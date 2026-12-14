@@ -4,6 +4,9 @@
 param([switch]$Yes, [switch]$NoClaude, [switch]$NoLaunch)
 $ErrorActionPreference = "Stop"
 $Src = Split-Path -Parent $PSScriptRoot
+# Pacote de release: o .whl fica ao lado deste script e e instalado no lugar do codigo-fonte.
+$Wheel = Get-ChildItem -Path $PSScriptRoot -Filter "claude_pet-*.whl" -ErrorAction SilentlyContinue | Select-Object -First 1
+$Target = if ($Wheel) { $Wheel.FullName } else { $Src }
 $Data = Join-Path $env:LOCALAPPDATA "claude-pet"
 $Venv = Join-Path $Data "venv"
 
@@ -41,7 +44,8 @@ New-Item -ItemType Directory -Force -Path $Data | Out-Null
 & $pyExe @pyArgs -m venv $Venv
 $vpy = Join-Path $Venv "Scripts\python.exe"
 & $vpy -m pip install --quiet --upgrade pip
-& $vpy -m pip install --quiet --upgrade $Src
+Write-Host "Instalando a partir de: $Target"
+& $vpy -m pip install --quiet --upgrade $Target
 $pet = Join-Path $Venv "Scripts\claude-pet.exe"
 $petGui = Join-Path $Venv "Scripts\claude-pet-gui.exe"
 $scripts = Join-Path $Venv "Scripts"
